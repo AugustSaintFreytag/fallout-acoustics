@@ -171,6 +171,12 @@ namespace sea::config {
 		// Hooks `BSSoundHandle` play and position functions. Logs request threads and delay until playback.
 		bool probeSoundRequests = false;
 
+		// Watches for requested sounds that never start to hunt down the sound cutout bug.
+		bool probeAudioCutout = false;
+
+		// Hotkey to log audio manager state (0 = no key).
+		int audioCutoutKey = 0;
+
 		// Hooks `BSWin32GameSound::Update`. Logs the threads it runs on, intervals and emitter positions.
 		bool probeSoundUpdate = false;
 
@@ -182,8 +188,8 @@ namespace sea::config {
 		int occlusionTestKey = 0;
 
 		// Logs static architecture grid alignment in interior cells.
-		// The idea is that most Gamebryo interiors are made of chunky statics that can
-		// make the placement of walls predictable.
+		// The idea is that most Gamebryo interiors are made of chunky statics 
+		// that can make the placement of walls predictable.
 		bool probeGrid = false;
 
 		// Hooks `bhkWorld::PickObject`. Logs which threads the engine uses to cast its own rays from
