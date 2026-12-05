@@ -2,6 +2,7 @@
 
 #include "audio/directsound.h"
 #include "config/settings.h"
+#include "debug/cutout_probe.h"
 #include "debug/occlusion_test.h"
 #include "debug/request_probe.h"
 #include "debug/route_timing.h"
@@ -59,6 +60,7 @@ namespace sea::hooks {
 			const bool result = g_originalPlay(sound, loop);
 
 			debug::OnSoundPlayed(sound, loop, route);
+			debug::OnCutoutSoundStarted(sound, result);
 
 			return result;
 		}

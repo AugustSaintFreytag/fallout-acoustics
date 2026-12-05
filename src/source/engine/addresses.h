@@ -95,7 +95,7 @@ namespace sea::engine {
 	// Call to kVoiceModulationCheck (bool __thiscall, ecx = speaking actor). (EXE)
 	constexpr std::uintptr_t kVoiceModulationCall = 0x8A2831;
 
-	// TODO: Comment what this was.
+	// bool __thiscall(speaking actor), true adds the Modulated flag. (EXE)
 	constexpr std::uintptr_t kVoiceModulationCheck = 0x880910;
 
 	// `jne` (75 23) that skips kVoiceModulationCall for player.

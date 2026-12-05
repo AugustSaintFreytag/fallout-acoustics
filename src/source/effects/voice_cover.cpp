@@ -60,7 +60,7 @@ namespace sea::effects {
 	// Returns the cover of a speaking actor, from its worn armor. The item with the most cover counts:
 	// Head slot = Speaker with the power armor flag, else Full. Mask and Hair slots = Full. Mask slot only = Light.
 	VoiceCover ClassifySpeaker(void* actor) {
-		engine::ArmorMap worn[engine::kBipedAnim_SlotCount];
+		engine::ArmorMap worn[engine::kBipedAnim_NumberOfSlots];
 		const std::size_t count = engine::GetNumberOfEquippedItems(actor, worn, std::size(worn));
 
 		VoiceCover cover = VoiceCover::None;

@@ -19,6 +19,7 @@ add_library(SaintsAcoustics SHARED
 
 	source/debug/cell_probe.cpp
 	source/debug/cover_probe.cpp
+	source/debug/cutout_probe.cpp
 	source/debug/eax_readback.cpp
 	source/debug/grid_probe.cpp
 	source/debug/beeper.cpp

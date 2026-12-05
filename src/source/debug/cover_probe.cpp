@@ -17,7 +17,7 @@ namespace sea::debug {
 
 		// Writes worn items in head slots with their slots and power armor flag to given buffer.
 		void DescribeHeadItems(void* actor, char* buffer, std::size_t size) {
-			engine::ArmorMap worn[engine::kBipedAnim_SlotCount];
+			engine::ArmorMap worn[engine::kBipedAnim_NumberOfSlots];
 			const std::size_t count = engine::GetNumberOfEquippedItems(actor, worn, std::size(worn));
 
 			std::snprintf(buffer, size, " none");

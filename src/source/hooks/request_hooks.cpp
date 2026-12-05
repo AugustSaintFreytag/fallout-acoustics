@@ -1,6 +1,7 @@
 #include "hooks/request_hooks.h"
 
 #include "config/settings.h"
+#include "debug/cutout_probe.h"
 #include "debug/request_probe.h"
 #include "engine/addresses.h"
 #include "utils/log.h"
@@ -24,6 +25,9 @@ namespace sea::hooks {
 		// Prologue of the BSAudioManager position function (EXE): push ebp / mov ebp, esp / sub esp, 0x20
 		constexpr std::uint8_t kManagerSetPositionPrologue[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x20};
 
+		// Prologue of BSAudioManager::GetFromCache (EXE): push ebp / mov ebp, esp / sub esp, 0x74
+		constexpr std::uint8_t kGetFromCachePrologue[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x74};
+
 		constexpr std::uint8_t kJumpOpcode = 0xE9;
 		constexpr std::size_t kJumpSize = 5;
 
@@ -33,6 +37,7 @@ namespace sea::hooks {
 		using FadeInPlayFn = bool(__thiscall*)(void* handle, std::uint32_t milliseconds);
 		using SetObjectToFollowFn = void(__thiscall*)(void* handle, void* object);
 		using ManagerSetPositionFn = bool(__thiscall*)(void* manager, std::uint32_t soundId, float x, float y, float z);
+		using GetFromCacheFn = void*(__thiscall*)(void* manager, std::uint32_t soundHash, std::uint32_t directoryHash, std::uint32_t typeFlags);
 
 		PlayFn g_originalPlay = nullptr;
 		PlayAfterFn g_originalPlayAfter = nullptr;
@@ -40,61 +45,84 @@ namespace sea::hooks {
 		FadeInPlayFn g_originalFadeInPlay = nullptr;
 		SetObjectToFollowFn g_originalSetObjectToFollow = nullptr;
 		ManagerSetPositionFn g_originalManagerSetPosition = nullptr;
+		GetFromCacheFn g_originalGetFromCache = nullptr;
 
 		std::uint32_t HandleSoundId(void* handle) {
 			return Field<std::uint32_t>(handle, engine::kSoundHandle_ID);
 		}
 
-		// Reports a sound request to the probe and calls the original.
-		//
-		// The detour jumps into these functions. `_ReturnAddress` is then the return address into the caller.
-		// It must be read in the hook itself and not in a helper function.
+		// Passes a request to the request probe, if enabled.
+		void ReportRequest(std::uint32_t soundId, debug::SoundRequest request, std::uintptr_t caller) {
+			if (config::Get().debug.probeSoundRequests) {
+				debug::OnSoundRequested(soundId, request, caller);
+			}
+		}
+
+		// Passes a play request to the cutout probe, if enabled.
+		void ReportPlayRequest(std::uint32_t soundId, std::uint32_t delayMilliseconds, std::uintptr_t caller) {
+			if (config::Get().debug.probeAudioCutout) {
+				debug::OnCutoutPlayRequested(soundId, delayMilliseconds, caller);
+			}
+		}
+
+		// Reports a sound request to probes and calls through.
 		bool __fastcall Hook_Play(void* handle, void* /*edx*/, bool loop) {
-			debug::OnSoundRequested(HandleSoundId(handle), debug::SoundRequest::Play,
-				reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
+			// Return address must be read in the hook itself, as the detour jumps into the hooked function.
+			const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+			const std::uint32_t soundId = HandleSoundId(handle);
+			ReportRequest(soundId, debug::SoundRequest::Play, caller);
+			ReportPlayRequest(soundId, 0, caller);
 
 			return g_originalPlay(handle, loop);
 		}
 
 		bool __fastcall Hook_PlayAfter(void* handle, void* /*edx*/, std::uint32_t delay, std::uint32_t flags) {
-			debug::OnSoundRequested(HandleSoundId(handle), debug::SoundRequest::PlayAfter,
-				reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
+			const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+			const std::uint32_t soundId = HandleSoundId(handle);
+			ReportRequest(soundId, debug::SoundRequest::PlayAfter, caller);
+			ReportPlayRequest(soundId, delay, caller);
 
 			return g_originalPlayAfter(handle, delay, flags);
 		}
 
 		bool __fastcall Hook_SetPosition(void* handle, void* /*edx*/, float x, float y, float z) {
-			debug::OnSoundRequested(HandleSoundId(handle), debug::SoundRequest::SetPosition,
-				reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
+			ReportRequest(HandleSoundId(handle), debug::SoundRequest::SetPosition, reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
 
 			return g_originalSetPosition(handle, x, y, z);
 		}
 
 		bool __fastcall Hook_FadeInPlay(void* handle, void* /*edx*/, std::uint32_t milliseconds) {
-			debug::OnSoundRequested(HandleSoundId(handle), debug::SoundRequest::FadeInPlay,
-				reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
+			const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+			const std::uint32_t soundId = HandleSoundId(handle);
+			ReportRequest(soundId, debug::SoundRequest::FadeInPlay, caller);
+			ReportPlayRequest(soundId, 0, caller);
 
 			return g_originalFadeInPlay(handle, milliseconds);
 		}
 
 		void __fastcall Hook_SetObjectToFollow(void* handle, void* /*edx*/, void* object) {
-			debug::OnSoundRequested(HandleSoundId(handle), debug::SoundRequest::SetObjectToFollow,
-				reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
+			ReportRequest(HandleSoundId(handle), debug::SoundRequest::SetObjectToFollow, reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
 
 			g_originalSetObjectToFollow(handle, object);
 		}
 
 		// Reports a position request queued through `BSAudioManager`.
-		// Also reached when another plugin replaces `BSSoundHandle::SetPosition` but still queues the message.
 		bool __fastcall Hook_ManagerSetPosition(void* manager, void* /*edx*/, std::uint32_t soundId, float x, float y, float z) {
-			debug::OnSoundRequested(soundId, debug::SoundRequest::SetPosition,
-				reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
+			ReportRequest(soundId, debug::SoundRequest::SetPosition, reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
 
 			return g_originalManagerSetPosition(manager, soundId, x, y, z);
 		}
 
-		// Logs the first bytes of a function that could not be detoured. Also logs where a jump at its start leads.
-		void LogUnexpectedCode(std::uintptr_t address, const char* name) {
+		// Reports each cache lookup to the cutout probe and returns the cached sound.
+		void* __fastcall Hook_GetFromCache(void* manager, void* /*edx*/, std::uint32_t soundHash, std::uint32_t directoryHash, std::uint32_t typeFlags) {
+			void* cachedSound = g_originalGetFromCache(manager, soundHash, directoryHash, typeFlags);
+			debug::OnCacheLookup(typeFlags, cachedSound != nullptr);
+
+			return cachedSound;
+		}
+
+		// Logs the first bytes of a function that could not be detoured.
+		void LogUnexpectedBytes(std::uintptr_t address, const char* name) {
 			const auto* code = reinterpret_cast<const std::uint8_t*>(address);
 
 			std::uintptr_t jumpTarget = 0;
@@ -115,19 +143,16 @@ namespace sea::hooks {
 				static_cast<unsigned>(jumpTarget), moduleName);
 		}
 
-		// Detours a function that starts with given prologue and logs the result. Returns the trampoline or `nullptr`.
-		void* Detour(std::uintptr_t address, const std::uint8_t* prologue, std::size_t prologueLength, void* hook,
-			const char* name) {
+		// Detours a function that starts with given prologue. Returns the trampoline or `nullptr`.
+		void* Detour(std::uintptr_t address, const std::uint8_t* prologue, std::size_t prologueLength, void* hook, const char* name) {
 			void* trampoline = mem::DetourFunction(address, prologue, prologueLength, hook);
 
 			if (!trampoline) {
-				LogUnexpectedCode(address, name);
-
+				LogUnexpectedBytes(address, name);
 				return nullptr;
 			}
 
 			SEA_LOG("Hooks: %s %08X -> %p (trampoline %p)", name, static_cast<unsigned>(address), hook, trampoline);
-
 			return trampoline;
 		}
 
@@ -137,14 +162,22 @@ namespace sea::hooks {
 
 	}
 
-	// Detours `BSSoundHandle` play and position functions and `BSAudioManager::SetPosition`.
-	// Only if `[Debug] bProbeSoundRequests` is on. Request probe then sees each request with its thread and caller.
-	// Returns false if a function has unexpected code. Other functions are still hooked.
+	// Detours sound request and audio cache lookup functions for the enabled probes.
+	// Returns false if a function has unexpected code.
 	//
-	// Thread: Main (load time only)
+	// Thread: Main
 	bool InstallRequestHooks() {
-		if (!config::Get().debug.probeSoundRequests) {
+		const config::DebugSettings& settings = config::Get().debug;
+
+		if (!settings.probeSoundRequests && !settings.probeAudioCutout) {
 			return true;
+		}
+
+		bool cacheHookInstalled = true;
+
+		if (settings.probeAudioCutout) {
+			g_originalGetFromCache = static_cast<GetFromCacheFn>(Detour(engine::kAudioManager_GetFromCache, kGetFromCachePrologue, sizeof(kGetFromCachePrologue), reinterpret_cast<void*>(&Hook_GetFromCache), "BSAudioManager::GetFromCache"));
+			cacheHookInstalled = g_originalGetFromCache != nullptr;
 		}
 
 		g_originalPlay = static_cast<PlayFn>(
@@ -165,7 +198,7 @@ namespace sea::hooks {
 		// One of the two position hooks is enough.
 		const bool hasPositionHook = g_originalSetPosition || g_originalManagerSetPosition;
 
-		return g_originalPlay && g_originalPlayAfter && g_originalFadeInPlay && g_originalSetObjectToFollow && hasPositionHook;
+		return g_originalPlay && g_originalPlayAfter && g_originalFadeInPlay && g_originalSetObjectToFollow && hasPositionHook && cacheHookInstalled;
 	}
 
 }
