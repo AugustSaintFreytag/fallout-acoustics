@@ -266,6 +266,8 @@ namespace sea::config {
 			debug.rayProbeLayers = ReadLayerList(iniPath, "Debug", "sRayProbeLayers", debug.rayProbeLayers);
 			debug.rayProbeRange = ReadFloat(iniPath, "Debug", "fRayProbeRange", debug.rayProbeRange);
 			debug.probeSoundRequests = ReadBool(iniPath, "Debug", "bProbeSoundRequests", debug.probeSoundRequests);
+			debug.probeAudioCutout = ReadBool(iniPath, "Debug", "bProbeAudioCutout", debug.probeAudioCutout);
+			debug.audioCutoutKey = ReadInt(iniPath, "Debug", "iAudioCutoutKey", debug.audioCutoutKey);
 			debug.probeSoundUpdate = ReadBool(iniPath, "Debug", "bProbeSoundUpdate", debug.probeSoundUpdate);
 			debug.testOcclusion = ReadInt(iniPath, "Debug", "iTestOcclusion", debug.testOcclusion);
 			debug.occlusionTestKey = ReadInt(iniPath, "Debug", "iOcclusionTestKey", debug.occlusionTestKey);
@@ -353,6 +355,8 @@ namespace sea::config {
 				debug.rayProbeKey, layerText, debug.rayProbeRange, debug.probeSoundRequests, debug.probeSoundUpdate,
 				debug.testOcclusion, debug.occlusionTestKey, debug.probeGrid, debug.probePickThreads, debug.logOcclusion,
 				debug.occlusionBeep);
+
+			SEA_LOG("Config cutout probe: Enabled=%d Key=0x%X", debug.probeAudioCutout, debug.audioCutoutKey);
 		}
 
 		void ReadSettings(const char* iniPath, Settings& settings) {
@@ -387,6 +391,7 @@ namespace sea::config {
 				{"[Debug] bLogSoundEnvironment", previous.debug.logSoundEnvironment, next.debug.logSoundEnvironment},
 				{"[Debug] bProbeSoundRequests", previous.debug.probeSoundRequests, next.debug.probeSoundRequests},
 				{"[Debug] bProbeSoundUpdate", previous.debug.probeSoundUpdate, next.debug.probeSoundUpdate},
+				{"[Debug] bProbeAudioCutout", previous.debug.probeAudioCutout, next.debug.probeAudioCutout},
 				{"[Debug] iTestOcclusion", previous.debug.testOcclusion != 0, next.debug.testOcclusion != 0},
 				{"[Debug] bProbePickThreads", previous.debug.probePickThreads, next.debug.probePickThreads},
 			};

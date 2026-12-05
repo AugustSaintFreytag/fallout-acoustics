@@ -5,6 +5,7 @@
 #include "config/settings.h"
 #include "debug/beeper.h"
 #include "debug/cell_probe.h"
+#include "debug/cutout_probe.h"
 #include "debug/grid_probe.h"
 #include "debug/pick_census.h"
 #include "debug/sound_probe.h"
@@ -41,6 +42,7 @@ namespace {
 			sea::debug::PollGridProbe();
 			sea::debug::PollPickCensus();
 			sea::debug::PollBeeper();
+			sea::debug::PollAudioCutoutProbe();
 			sea::reverb::UpdateListenerEnvironment();
 			sea::engine::UpdateHolotapeSounds();
 			sea::effects::UpdatePlayerCover();
@@ -56,6 +58,7 @@ namespace {
 		case NVSEMessagingInterface::kMessage_PostLoadGame:
 			SEA_LOG("Game loaded.");
 			sea::debug::ResetPlayerAcoustics();
+			sea::debug::ResetAudioCutoutProbe();
 			break;
 
 		case NVSEMessagingInterface::kMessage_ExitToMainMenu:

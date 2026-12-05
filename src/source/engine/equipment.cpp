@@ -38,7 +38,7 @@ namespace sea::engine {
 
 		std::size_t index = 0;
 
-		for (std::uint32_t slot = 0; slot < kBipedAnim_SlotCount && index < capacity; ++slot) {
+		for (std::uint32_t slot = 0; slot < kBipedAnim_NumberOfSlots && index < capacity; ++slot) {
 			void* item = Field<void*>(bipedAnim, kBipedAnim_SlotData + slot * kBipedAnim_SlotSize);
 
 			// An empty slot can hold the race instead of an item.
