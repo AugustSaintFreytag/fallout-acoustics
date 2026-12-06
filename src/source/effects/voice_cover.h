@@ -15,6 +15,8 @@ namespace sea::effects {
 
 	const char* VoiceCoverName(VoiceCover cover);
 
+	void LoadFaceCoverLists();
+
 	VoiceCover ClassifySpeaker(void* actor);
 
 	void UpdatePlayerCover();
