@@ -1,6 +1,7 @@
 #include "config/settings.h"
 
 #include "engine/environment.h"
+#include "engine/objects.h"
 #include "utils/log.h"
 
 #include <Windows.h>
@@ -11,13 +12,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <unordered_set>
 #include <vector>
 
 namespace sea::config {
 
 	namespace {
-
-		constexpr const char* kObjectsFileName = "SaintsAcousticsForms.ini";
 
 		// Settings before the first `Load`.
 		const Settings g_defaultSettings;
@@ -442,34 +442,63 @@ namespace sea::config {
 		return *g_currentSettings.load(std::memory_order_acquire);
 	}
 
-	// Reads the editor IDs in the given section of `SaintsAcousticsForms.ini`, next to the main INI.
-	// One editor ID per line. Text after `;`, `#` or `=` is ignored.
+	namespace {
+
+		// Editor IDs without a form listed in the log, per list.
+		constexpr std::size_t kMaxLoggedMissing = 16;
+
+		// Reads editor ids of a section in a list file next to the main INI.
+		// One editor id per line. Text after `;`, `#` or `=` is ignored.
+		std::vector<std::string> ReadObjectList(const char* fileName, const char* section) {
+			const std::size_t directoryEnd = g_iniPath.find_last_of("\\/");
+			const std::string listPath = (directoryEnd == std::string::npos ? std::string() : g_iniPath.substr(0, directoryEnd + 1)) + fileName;
+
+			std::vector<char> buffer(32767);
+			const DWORD length = GetPrivateProfileSectionA(section, buffer.data(), static_cast<DWORD>(buffer.size()), listPath.c_str());
+
+			std::vector<std::string> editorIds;
+
+			for (const char* line = buffer.data(); line < buffer.data() + length && *line; line += std::strlen(line) + 1) {
+				std::string entry(line);
+				entry = entry.substr(0, entry.find_first_of(";#="));
+
+				const std::size_t first = entry.find_first_not_of(" \t");
+				const std::size_t last = entry.find_last_not_of(" \t");
+
+				if (first != std::string::npos) {
+					editorIds.push_back(entry.substr(first, last - first + 1));
+				}
+			}
+
+			return editorIds;
+		}
+
+	}
+
+	// Reads editor ids of a section in a list file and resolves them to form ids.
 	//
 	// Thread: Main
-	std::vector<std::string> ReadObjectList(const char* section) {
-		const std::size_t directoryEnd = g_iniPath.find_last_of("\\/");
-		const std::string objectsPath =
-			(directoryEnd == std::string::npos ? std::string() : g_iniPath.substr(0, directoryEnd + 1)) + kObjectsFileName;
+	std::unordered_set<std::uint32_t> ResolveObjectList(const char* fileName, const char* section) {
+		const std::vector<std::string> editorIds = ReadObjectList(fileName, section);
+		std::unordered_set<std::uint32_t> formIds;
+		std::size_t numberOfMissing = 0;
 
-		std::vector<char> buffer(32767);
-		const DWORD length = GetPrivateProfileSectionA(section, buffer.data(), static_cast<DWORD>(buffer.size()),
-			objectsPath.c_str());
+		for (const std::string& editorId : editorIds) {
+			void* form = engine::GetFormByEditorID(editorId.c_str());
 
-		std::vector<std::string> editorIDs;
+			if (form) {
+				formIds.insert(engine::GetFormID(form));
+				continue;
+			}
 
-		for (const char* line = buffer.data(); line < buffer.data() + length && *line; line += std::strlen(line) + 1) {
-			std::string entry(line);
-			entry = entry.substr(0, entry.find_first_of(";#="));
-
-			const std::size_t first = entry.find_first_not_of(" \t");
-			const std::size_t last = entry.find_last_not_of(" \t");
-
-			if (first != std::string::npos) {
-				editorIDs.push_back(entry.substr(first, last - first + 1));
+			if (++numberOfMissing <= kMaxLoggedMissing) {
+				SEA_LOG("[Objects] Could not find form for editor id '%s' in [%s] of %s, will be skipped.", editorId.c_str(), section, fileName);
 			}
 		}
 
-		return editorIDs;
+		SEA_LOG("[Objects] Resolved %zu of %zu editor ids in [%s] of %s.", formIds.size(), editorIds.size(), section, fileName);
+
+		return formIds;
 	}
 
 }

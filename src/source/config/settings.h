@@ -2,9 +2,16 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace sea::config {
+
+	// List file of statics by editor id, next to the main INI.
+	constexpr const char* kStaticsFileName = "SaintsAcousticsStatics.ini";
+
+	// List file of equipment by editor id, next to the main INI.
+	constexpr const char* kEquipmentFileName = "SaintsAcousticsEquipment.ini";
 
 	// Send level in dB at and below which a sound gets no FX slot.
 	constexpr float kSendOff = -100.0f;
@@ -220,6 +227,6 @@ namespace sea::config {
 
 	const Settings& Get();
 
-	std::vector<std::string> ReadObjectList(const char* section);
+	std::unordered_set<std::uint32_t> ResolveObjectList(const char* fileName, const char* section);
 
 }
