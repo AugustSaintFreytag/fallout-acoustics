@@ -3,6 +3,7 @@
 #include "config/settings.h"
 #include "debug/occlusion_test.h"
 #include "debug/ray_probe.h"
+#include "effects/voice_cover.h"
 #include "engine/ui.h"
 #include "occlusion/object_lists.h"
 #include "occlusion/occlusion.h"
@@ -137,6 +138,7 @@ namespace sea::input {
 
 			config::Reload();
 			occlusion::LoadObjectLists();
+			effects::LoadFaceCoverLists();
 			engine::ShowNotification("Acoustics Settings: Reloaded");
 		}
 

@@ -53,6 +53,7 @@ namespace {
 
 		case NVSEMessagingInterface::kMessage_DeferredInit:
 			sea::occlusion::LoadObjectLists();
+			sea::effects::LoadFaceCoverLists();
 			break;
 
 		case NVSEMessagingInterface::kMessage_PostLoadGame:
