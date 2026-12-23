@@ -95,6 +95,7 @@ if(SEA_DEPLOY_DIR)
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SaintsAcoustics>" "${SEA_DEPLOY_DIR}/nvse/plugins/"
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_PDB_FILE:SaintsAcoustics>" "${SEA_DEPLOY_DIR}/nvse/plugins/"
 		COMMAND ${CMAKE_COMMAND} "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}/data/SaintsAcoustics.ini" "-DDST=${SEA_DEPLOY_DIR}/nvse/plugins/SaintsAcoustics.ini" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/deploy_ini.cmake"
-		COMMAND ${CMAKE_COMMAND} "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}/data/SaintsAcousticsForms.ini" "-DDST=${SEA_DEPLOY_DIR}/nvse/plugins/SaintsAcousticsForms.ini" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/deploy_ini.cmake"
+		COMMAND ${CMAKE_COMMAND} "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}/data/SaintsAcousticsStatics.ini" "-DDST=${SEA_DEPLOY_DIR}/nvse/plugins/SaintsAcousticsStatics.ini" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/deploy_ini.cmake"
+		COMMAND ${CMAKE_COMMAND} "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}/data/SaintsAcousticsEquipment.ini" "-DDST=${SEA_DEPLOY_DIR}/nvse/plugins/SaintsAcousticsEquipment.ini" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/deploy_ini.cmake"
 		COMMENT "Deploying to ${SEA_DEPLOY_DIR}")
 endif()
