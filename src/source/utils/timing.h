@@ -14,7 +14,7 @@ namespace sea::timing {
 		return counter.QuadPart;
 	}
 
-	// Converts game ticks to microseconds.
+	// Converts performance counter ticks to microseconds.
 	inline double TicksToMicroseconds(double ticks) {
 		static const std::int64_t frequency = [] {
 			LARGE_INTEGER value{};
@@ -26,7 +26,7 @@ namespace sea::timing {
 		return ticks * 1'000'000.0 / static_cast<double>(frequency);
 	}
 
-	// Converts game ticks to milliseconds.
+	// Converts performance counter ticks to milliseconds.
 	inline double TicksToMilliseconds(double ticks) {
 		return TicksToMicroseconds(ticks) / 1000.0;
 	}

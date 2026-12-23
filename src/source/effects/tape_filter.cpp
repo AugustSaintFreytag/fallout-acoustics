@@ -16,7 +16,7 @@ namespace sea::effects {
 		constexpr double kHeadBumpQ = 0.8;
 		constexpr double kFlutterPhase = 1.3;  // Radians. Keeps wow and flutter peaks apart.
 
-		// A sine oscillator by rotation. Cheaper than `std::sin` for each sample.
+		// A sine oscillator by rotation.
 		struct Oscillator {
 			double sine = 0.0;
 			double cosine = 1.0;
@@ -33,6 +33,7 @@ namespace sea::effects {
 			}
 
 			double Next() {
+				// Rotation is cheaper than `std::sin` for each sample.
 				const double value = sine;
 				const double nextSine = sine * stepCosine + cosine * stepSine;
 				cosine = cosine * stepCosine - sine * stepSine;
@@ -42,11 +43,12 @@ namespace sea::effects {
 			}
 		};
 
-		// Returns white noise in [-1, 1]. Xorshift with a fixed seed so the same buffer gets the same result.
+		// A generator of white noise in [-1, 1].
 		struct NoiseGenerator {
 			std::uint32_t state;
 
 			double Next() {
+				// Xorshift gives the same noise for the same seed, so the same buffer gets the same result.
 				state ^= state << 13;
 				state ^= state >> 17;
 				state ^= state << 5;
@@ -55,14 +57,14 @@ namespace sea::effects {
 			}
 		};
 
-		// Adds hiss at the given level below the given voice level.
-		void AddHiss(std::vector<double>& signal, double voiceLevel, double hissDb, unsigned channel) {
-			if (hissDb <= -100.0) {
+		// Adds hiss to the signal, relative to the voice level.
+		void AddHiss(std::vector<double>& signal, double voiceLevel, double hissDecibels, unsigned channel) {
+			if (hissDecibels <= -100.0) {
 				return;
 			}
 
 			// Uniform noise in [-a, a] has an RMS of a / sqrt(3).
-			const double amplitude = voiceLevel * DecibelsToGain(hissDb) * std::numbers::sqrt3;
+			const double amplitude = voiceLevel * DecibelsToGain(hissDecibels) * std::numbers::sqrt3;
 			NoiseGenerator noise{0x9E3779B9u + channel};
 
 			for (double& sample : signal) {
@@ -71,9 +73,7 @@ namespace sea::effects {
 		}
 
 		// Varies the playback speed with a slow (wow) and a fast (flutter) delay modulation.
-		// The delay never goes below zero, so each output sample reads from the same or an earlier input position.
-		std::vector<double> ApplyWowAndFlutter(const std::vector<double>& input, double sampleRate,
-			const TapeFilterPreset& preset) {
+		std::vector<double> ApplyWowAndFlutter(const std::vector<double>& input, double sampleRate, const TapeFilterPreset& preset) {
 			const double wowDepth = preset.wowDepth * sampleRate;
 			const double flutterDepth = preset.flutterDepth * sampleRate;
 
@@ -86,6 +86,7 @@ namespace sea::effects {
 			std::vector<double> output(input.size());
 
 			for (std::size_t frame = 0; frame < input.size(); ++frame) {
+				// Delay never goes below zero, so each sample is read from the same or an earlier position.
 				const double delay = wowDepth * (1.0 + wow.Next()) + flutterDepth * (1.0 + flutter.Next());
 				const double position = static_cast<double>(frame) - delay;
 
@@ -104,7 +105,7 @@ namespace sea::effects {
 			return output;
 		}
 
-		// An effects chain of playback filters. A default `Biquad` filter does not change the signal.
+		// An effects chain of playback filters.
 		struct PlaybackChain {
 			Biquad lowCut;
 			Biquad headBump;
@@ -126,6 +127,7 @@ namespace sea::effects {
 			const double frequencyLimit = sampleRate * 0.45;
 			const double highCut = std::min(preset.highCutFrequency, frequencyLimit);
 
+			// A default filter does not change the signal.
 			PlaybackChain chain;
 
 			if (preset.lowCutFrequency > 0.0) {
@@ -145,22 +147,20 @@ namespace sea::effects {
 
 	}
 
-	// Filters interleaved 16-bit PCM like playback from an old tape. Each channel keeps its own loudness.
-	// Order follows the tape: saturation and hiss on record, speed variation and head response on playback.
-	// Returns the gain applied after the filters, in dB.
-	double ApplyTapeFilter(std::int16_t* samples, std::size_t frameCount, unsigned channelCount, double sampleRate,
-		const TapeFilterPreset& preset) {
-		double appliedGainDb = 0.0;
+	// Applies the filters of a tape preset to interleaved 16-bit PCM.
+	// Returns the applied gain in dB.
+	double ApplyTapeFilter(std::int16_t* samples, std::size_t numberOfFrames, unsigned numberOfChannels, double sampleRate, const TapeFilterPreset& preset) {
+		double appliedGainDecibels = 0.0;
 
-		if (frameCount == 0 || channelCount == 0 || sampleRate <= 0.0) {
-			return appliedGainDb;
+		if (numberOfFrames == 0 || numberOfChannels == 0 || sampleRate <= 0.0) {
+			return appliedGainDecibels;
 		}
 
-		std::vector<double> signal(frameCount);
+		std::vector<double> signal(numberOfFrames);
 
-		for (unsigned channel = 0; channel < channelCount; ++channel) {
-			for (std::size_t frame = 0; frame < frameCount; ++frame) {
-				signal[frame] = samples[frame * channelCount + channel] / 32768.0;
+		for (unsigned channel = 0; channel < numberOfChannels; ++channel) {
+			for (std::size_t frame = 0; frame < numberOfFrames; ++frame) {
+				signal[frame] = samples[frame * numberOfChannels + channel] / 32768.0;
 			}
 
 			const double inputLevel = RootMeanSquare(signal);
@@ -169,6 +169,7 @@ namespace sea::effects {
 				continue;
 			}
 
+			// Order follows a real tape, with saturation and hiss on record, speed variation and head response on playback.
 			Saturate(signal, preset.driveLevel);
 			AddHiss(signal, inputLevel, preset.hissLevel, channel);
 
@@ -185,14 +186,14 @@ namespace sea::effects {
 				continue;
 			}
 
-			for (std::size_t frame = 0; frame < frameCount; ++frame) {
-				samples[frame * channelCount + channel] = ToPcm16(played[frame] * gain);
+			for (std::size_t frame = 0; frame < numberOfFrames; ++frame) {
+				samples[frame * numberOfChannels + channel] = ToPcm16(played[frame] * gain);
 			}
 
-			appliedGainDb = GainToDecibels(gain);
+			appliedGainDecibels = GainToDecibels(gain);
 		}
 
-		return appliedGainDb;
+		return appliedGainDecibels;
 	}
 
 }

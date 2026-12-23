@@ -17,16 +17,14 @@ namespace sea::mem {
 		constexpr std::size_t kTrampolinePoolSize = 4096;
 		constexpr std::size_t kTrampolineAlignment = 16;
 
-		// Thread: Main (load time only)
+		// Thread: Main
 		std::uint8_t* g_trampolinePool = nullptr;
 		std::size_t g_trampolinePoolUsed = 0;
 
-		// Takes `size` bytes from the executable trampoline pool, 16-byte aligned. 
-		// Returns `nullptr` if the pool is full.
+		// Allocates executable memory for a trampoline. Returns null if the pool is full.
 		std::uint8_t* AllocateTrampoline(std::size_t size) {
 			if (!g_trampolinePool) {
-				g_trampolinePool = static_cast<std::uint8_t*>(
-					VirtualAlloc(nullptr, kTrampolinePoolSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+				g_trampolinePool = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, kTrampolinePoolSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
 
 				if (!g_trampolinePool) {
 					return nullptr;
@@ -56,8 +54,7 @@ namespace sea::mem {
 
 	}
 
-	// Reads 4 bytes from `address` into `out`. 
-	// Returns false if the address can't be read.
+	// Reads 4 bytes from the given address. Returns false if the address cannot be read.
 	bool SafeRead32(const void* address, std::uint32_t& out) {
 		__try {
 			out = *static_cast<const volatile std::uint32_t*>(address);
@@ -68,8 +65,8 @@ namespace sea::mem {
 		}
 	}
 
-	// Replaces a pointer in read-only memory, like a vtable slot.
-	// Returns the previous value, or `nullptr` if the replacement failed.
+	// Replaces a pointer in read-only memory.
+	// Returns the previous pointer, or null if the replacement failed.
 	void* PatchPointer(std::uintptr_t slot, void* replacement) {
 		auto* target = reinterpret_cast<void**>(slot);
 		DWORD oldProtection = 0;
@@ -85,8 +82,8 @@ namespace sea::mem {
 		return previous;
 	}
 
-	// Redirects the `call rel32` instruction at `callAddress` to `replacement`.
-	// Returns false if the instruction is not a call to `expectedTarget`, for example when another plugin patched it.
+	// Redirects a call instruction to the given replacement.
+	// Returns false if the instruction is not a call to the expected target.
 	bool PatchCall(std::uintptr_t callAddress, std::uintptr_t expectedTarget, void* replacement) {
 		constexpr std::uint8_t kCallOpcode = 0xE8;
 		constexpr std::size_t kCallSize = 5;
@@ -100,6 +97,7 @@ namespace sea::mem {
 		auto* relativeTarget = reinterpret_cast<std::int32_t*>(callAddress + 1);
 		const std::uintptr_t nextInstruction = callAddress + kCallSize;
 
+		// If another plugin patched the call before, the call is left alone.
 		if (nextInstruction + *relativeTarget != expectedTarget) {
 			return false;
 		}
@@ -118,11 +116,10 @@ namespace sea::mem {
 	}
 
 	// Overwrites code at the given address with the replacement bytes.
-	// Returns false if the bytes there differ from the expected bytes, for example when another plugin patched them.
+	// Returns false if the current bytes differ from the expected bytes.
 	//
-	// Thread: Main (load time only)
-	bool PatchBytes(std::uintptr_t address, const std::uint8_t* expectedBytes, const std::uint8_t* replacement,
-		std::size_t length) {
+	// Thread: Main
+	bool PatchBytes(std::uintptr_t address, const std::uint8_t* expectedBytes, const std::uint8_t* replacement, std::size_t length) {
 		auto* code = reinterpret_cast<std::uint8_t*>(address);
 
 		if (std::memcmp(code, expectedBytes, length) != 0) {
@@ -142,13 +139,10 @@ namespace sea::mem {
 		return true;
 	}
 
-	// Replaces the first `length` bytes of a function with a jump to `hook`.
-	// Returns a trampoline that runs the replaced bytes and continues the function.
-	// Returns `nullptr` if the bytes differ from `expectedBytes`, for example when another plugin patched them.
+	// Redirects a function to the given hook.
+	// Returns a trampoline to the original function, or null if the current bytes differ from the expected bytes.
 	//
-	// The bytes must be whole instructions without relative addresses, at least 5 bytes.
-	//
-	// Thread: Main (load time only)
+	// Thread: Main
 	void* DetourFunction(std::uintptr_t address, const std::uint8_t* expectedBytes, std::size_t length, void* hook) {
 		auto* function = reinterpret_cast<std::uint8_t*>(address);
 
@@ -162,6 +156,7 @@ namespace sea::mem {
 			return nullptr;
 		}
 
+		// Replaced bytes must be whole instructions without relative addresses to run from the trampoline.
 		std::memcpy(trampoline, function, length);
 		WriteJump(trampoline + length, address + length);
 
@@ -180,8 +175,7 @@ namespace sea::mem {
 		return trampoline;
 	}
 
-	// Returns the file name of the module that contains `address`, or the string "?".
-	// Parameter `buffer` points to the full module path.
+	// Returns the file name of the module at the given address, or "?" if unknown.
 	const char* ModuleNameAt(std::uintptr_t address, char* buffer, unsigned long size) {
 		HMODULE module = nullptr;
 		const DWORD flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
@@ -199,11 +193,10 @@ namespace sea::mem {
 		return fileName + 1;
 	}
 
-	// Returns the address range of a loaded module. 
-	// Calling with `nullptr` returns game executable. 
-	// Empty if not loaded.
+	// Returns the address range of a loaded module. Returns an empty range if not loaded.
 	ModuleRange GetModuleRange(const char* moduleName) {
 		ModuleRange range;
+		// If no module name is given, the range is of the game executable.
 		HMODULE module = GetModuleHandleA(moduleName);
 		MODULEINFO moduleInfo{};
 

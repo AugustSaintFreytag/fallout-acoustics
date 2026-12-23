@@ -2,7 +2,7 @@
 
 namespace sea::engine {
 
-	// A kind of weapon fire sound, as told by its file path.
+	// A kind of gunfire sound.
 	enum class GunfireKind {
 		None,
 		Shot,  // Single shot

@@ -32,8 +32,7 @@ namespace {
 	constexpr const char* kPluginName = "SaintsExperimentalAcoustics";
 	constexpr std::uint32_t kPluginVersion = 2;
 
-	// Handles NVSE messages. Runs per-frame work on each main loop message.
-	// Resets the acoustics probe on load and on exit to the menu.
+	// Handles NVSE messages.
 	void OnMessage(NVSEMessagingInterface::Message* message) {
 		switch (message->type) {
 		case NVSEMessagingInterface::kMessage_MainGameLoop:
@@ -76,12 +75,13 @@ namespace {
 
 extern "C" {
 
-// Accepts only the game (not the editor) at runtime 1.4.0.525.
+// Checks if the plugin supports the running game.
 __declspec(dllexport) bool NVSEPlugin_Query(const NVSEInterface* nvse, PluginInfo* info) {
 	info->infoVersion = PluginInfo::kInfoVersion;
 	info->name = kPluginName;
 	info->version = kPluginVersion;
 
+	// If loaded by the editor, the plugin stays unloaded.
 	if (nvse->isEditor) {
 		return false;
 	}
@@ -89,8 +89,7 @@ __declspec(dllexport) bool NVSEPlugin_Query(const NVSEInterface* nvse, PluginInf
 	return nvse->runtimeVersion == RUNTIME_VERSION_1_4_0_525;
 }
 
-// Opens the log, registers for messages, reads the INI and installs the hooks.
-// A hook that fails is logged. The rest of the plugin still loads.
+// Loads the plugin and installs all hooks.
 __declspec(dllexport) bool NVSEPlugin_Load(NVSEInterface* nvse) {
 	sea::threads::RememberMainThread();
 
@@ -111,6 +110,7 @@ __declspec(dllexport) bool NVSEPlugin_Load(NVSEInterface* nvse) {
 	sea::config::Load(runtimeDirectory + "Data\\NVSE\\Plugins\\SaintsAcoustics.ini");
 	sea::debug::InitializeSoundProbe();
 
+	// A failed hook only disables one feature, so the rest of the plugin still loads.
 	if (!sea::hooks::InstallSoundHooks()) {
 		SEA_LOG("Error: Could not install sound hooks.");
 	}

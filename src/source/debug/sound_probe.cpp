@@ -40,7 +40,7 @@ namespace sea::debug {
 			std::size_t usedLength = 0;
 
 			for (const auto& [iid, name] : kInterfaceNames) {
-				if (!audio::Supports(object, *iid)) {
+				if (!audio::SupportsInterface(object, *iid)) {
 					continue;
 				}
 
@@ -54,10 +54,9 @@ namespace sea::debug {
 			}
 		}
 
-		// Logs each DirectSound object in a sound's infrastructure fields with its supported interfaces.
+		// Logs each DirectSound object in a sound's infrastructure fields with all supported interfaces.
 		void ProbeLayout(void* sound) {
-			SEA_LOG("[Layout] Sound %p: DirectSound objects in +%03X..+%03X", sound,
-				static_cast<unsigned>(engine::kWin32Sound_ProbeBegin), static_cast<unsigned>(engine::kWin32Sound_ProbeEnd));
+			SEA_LOG("[Layout] Sound %p: DirectSound objects in +%03X..+%03X", sound, static_cast<unsigned>(engine::kWin32Sound_ProbeBegin), static_cast<unsigned>(engine::kWin32Sound_ProbeEnd));
 
 			for (std::uintptr_t offset = engine::kWin32Sound_ProbeBegin; offset < engine::kWin32Sound_ProbeEnd; offset += 4) {
 				const std::uint32_t value = Field<std::uint32_t>(sound, offset);
@@ -78,14 +77,14 @@ namespace sea::debug {
 				return "?";
 			}
 
-			if (audio::Supports(reinterpret_cast<IUnknown*>(buffer), IID_IDirectSound3DBuffer)) {
+			if (audio::SupportsInterface(reinterpret_cast<IUnknown*>(buffer), IID_IDirectSound3DBuffer)) {
 				return "3D";
 			}
 
 			return "2D";
 		}
 
-		// Logs one `[Play]` line with flags, environment, attenuation, buffer kind, route, sound form and path.
+		// Logs one `[Play]` line with flags, environment, attenuation, buffer kind, route, sound form, and path.
 		void LogPlay(void* sound, bool loop, const char* route) {
 			const std::uint32_t flags = Field<std::uint32_t>(sound, engine::kSound_TypeFlags);
 			char flagText[160];
@@ -95,29 +94,23 @@ namespace sea::debug {
 			void* sourceSound = engine::GetSourceSoundChecked(sound);
 
 			if (sourceSound) {
-				std::snprintf(sourceText, sizeof(sourceText), "%08X '%s'", engine::GetFormID(sourceSound),
-					engine::GetEditorID(sourceSound));
+				std::snprintf(sourceText, sizeof(sourceText), "%08X '%s'", engine::GetFormId(sourceSound), engine::GetEditorId(sourceSound));
 			}
 
 			const std::uint32_t environment = Field<std::uint32_t>(sound, engine::kSound_EnvironmentType);
 			const std::uint32_t buffer = Field<std::uint32_t>(sound, engine::kWin32Sound_Buffer);
 
-			SEA_LOG("[Play] %p ID=%u Loop=%d Flags=%08X [%s] Env=%u(%s) Att=%u/%u Buf=%s Route=%s Sound=%s Path=\"%.200s\"",
-				sound, Field<std::uint32_t>(sound, engine::kSound_ID), loop, flags, flagText, environment,
-				engine::EnvironmentTypeName(environment), Field<std::uint16_t>(sound, engine::kSound_StaticAttenuation),
-				Field<std::uint16_t>(sound, engine::kSound_ReverbAttenuation), DescribeBufferKind(buffer), route, sourceText,
-				&Field<char>(sound, engine::kSound_FilePath));
+			SEA_LOG("[Play] %p ID=%u Loop=%d Flags=%08X [%s] Env=%u(%s) Att=%u/%u Buf=%s Route=%s Sound=%s Path=\"%.200s\"", sound, Field<std::uint32_t>(sound, engine::kSound_ID), loop, flags, flagText, environment, engine::EnvironmentTypeName(environment), Field<std::uint16_t>(sound, engine::kSound_StaticAttenuation), Field<std::uint16_t>(sound, engine::kSound_ReverbAttenuation), DescribeBufferKind(buffer), route, sourceText, &Field<char>(sound, engine::kSound_FilePath));
 		}
 
 	}
 
-	// Arms the layout probe for the first `[Debug] iLayoutProbeCount` sounds. Called once after `config::Load`.
+	// Initializes the layout probe.
 	void InitializeSoundProbe() {
-		g_layoutProbesLeft = static_cast<int>(config::Get().debug.layoutProbeCount);
+		g_layoutProbesLeft = static_cast<int>(config::Get().debug.numberOfLayoutProbes);
 	}
 
-	// Logs a played sound (`[Debug] bLogSoundPlay`) and scans the first sounds for DirectSound objects.
-	// Called after the original `Play`.
+	// Logs a played sound and probes the layout of the first sounds.
 	//
 	// Thread: Audio
 	void OnSoundPlayed(void* sound, bool loop, const char* route) {
@@ -131,8 +124,7 @@ namespace sea::debug {
 		}
 	}
 
-	// Logs a change of the engine's environment type on a sound (`[Debug] bLogSoundEnvironment`).
-	// Called after the original `SetEnvironmentType`. Engine calls it from several threads.
+	// Logs a change of the environment type on a sound.
 	//
 	// Thread: Any
 	void OnEnvironmentTypeChanged(void* sound, std::uint32_t previous, std::uint32_t type) {
@@ -140,9 +132,7 @@ namespace sea::debug {
 			return;
 		}
 
-		SEA_LOG("[Env] %p ID=%u %u(%s) -> %u(%s) Path=\"%.200s\"", sound, Field<std::uint32_t>(sound, engine::kSound_ID),
-			previous, engine::EnvironmentTypeName(previous), type, engine::EnvironmentTypeName(type),
-			&Field<char>(sound, engine::kSound_FilePath));
+		SEA_LOG("[Env] %p ID=%u %u(%s) -> %u(%s) Path=\"%.200s\"", sound, Field<std::uint32_t>(sound, engine::kSound_ID), previous, engine::EnvironmentTypeName(previous), type, engine::EnvironmentTypeName(type), &Field<char>(sound, engine::kSound_FilePath));
 	}
 
 }

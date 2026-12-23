@@ -22,8 +22,7 @@ namespace sea::log {
 
 	}
 
-	// Opens the log file at `path` and overwrites it. 
-	// Other processes may read it while the game runs.
+	// Opens the log file at the given path and overwrites previous content.
 	void Open(const char* path) {
 		auto logFile = g_logFile.Lock();
 
@@ -31,17 +30,18 @@ namespace sea::log {
 			return;
 		}
 
+		// Other processes may read the log file while the game runs.
 		logFile->file = _fsopen(path, "w", _SH_DENYWR);
 		logFile->startTime = GetTickCount64();
 	}
 
-	// Writes one line with the milliseconds since `Open` and the thread ID. 
-	// Lines longer than 1023 characters get truncated.
+	// Writes one line to the log file.
 	//
 	// Thread: Any
 	void Write(const char* format, ...) {
+		// Longer lines get truncated.
 		char line[1024];
-		
+
 		va_list arguments;
 		va_start(arguments, format);
 		std::vsnprintf(line, sizeof(line), format, arguments);

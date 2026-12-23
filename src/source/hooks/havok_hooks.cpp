@@ -17,21 +17,21 @@ namespace sea::hooks {
 
 		using PickObjectFn = bool(__thiscall*)(void* world, void* pickData);
 
-		// One original per vtable. Another plugin may have patched only one of them.
+		// One original per vtable, as another plugin may have patched only one vtable.
 		PickObjectFn g_originalWorldPick = nullptr;
 		PickObjectFn g_originalWorldMPick = nullptr;
 
-		// Counts an engine pick for the census and calls the original. Skips the plugin's own casts.
-		//
-		// `_ReturnAddress` must be read in the hook itself.
+		// Hooks engine picks of `bhkWorld`.
 		bool __fastcall Hook_WorldPick(void* world, void* /*edx*/, void* pickData) {
 			if (!engine::IsInsidePluginCast()) {
+				// `_ReturnAddress` must be read in the hook itself.
 				debug::OnEnginePick(reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
 			}
 
 			return g_originalWorldPick(world, pickData);
 		}
 
+		// Hooks engine picks of `bhkWorldM`.
 		bool __fastcall Hook_WorldMPick(void* world, void* /*edx*/, void* pickData) {
 			if (!engine::IsInsidePluginCast()) {
 				debug::OnEnginePick(reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
@@ -40,7 +40,7 @@ namespace sea::hooks {
 			return g_originalWorldMPick(world, pickData);
 		}
 
-		// Points the pick slot of a vtable at given hook and logs it. Returns the original function.
+		// Redirects the pick slot of a vtable to the given hook. Returns the original function.
 		PickObjectFn PatchPickSlot(std::uintptr_t vtable, void* hook, const char* name) {
 			auto* original = static_cast<PickObjectFn>(mem::PatchPointer(vtable + engine::kWorldVtbl_PickObject, hook));
 
@@ -51,10 +51,9 @@ namespace sea::hooks {
 
 	}
 
-	// Patches `bhkWorld::PickObject` in the `bhkWorld` and `bhkWorldM` vtables if `[Debug] bProbePickThreads` is on.
-	// Pick census then counts each engine cast by thread and caller. Returns false if a patch failed.
+	// Installs hooks for engine picks. Returns false if a hook failed.
 	//
-	// Thread: Main (load time only)
+	// Thread: Main
 	bool InstallHavokHooks() {
 		if (!config::Get().debug.probePickThreads) {
 			return true;

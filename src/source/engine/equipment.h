@@ -11,6 +11,6 @@ namespace sea::engine {
 		bool isPowerArmor;
 	};
 
-	std::size_t GetNumberOfEquippedItems(void* actor, ArmorMap* armorMap, std::size_t capacity);
+	std::size_t CollectEquippedItems(void* actor, ArmorMap* armorMap, std::size_t capacity);
 
 }

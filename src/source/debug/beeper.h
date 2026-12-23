@@ -8,6 +8,6 @@ namespace sea::debug {
 
 	void PollBeeper();
 
-	void UpdateBeeper(const Vector3& soundPosition, std::int32_t targetMb);
+	void UpdateBeeper(const Vector3& soundPosition, std::int32_t targetMillibels);
 
 }

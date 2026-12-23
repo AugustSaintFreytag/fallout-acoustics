@@ -14,28 +14,28 @@ namespace sea::fixes {
 
 	namespace {
 
-		// Shortest total time to write, in ms. 0 stops the engine's time display.
+		// Minimum total time in ms.
 		constexpr float kMinTotalTime = 1.0f;
 
-		// Total time this fix wrote last, in ms. 0 = none.
+		// Last written total time in ms, 0 if none.
+		//
 		// Thread: Main
 		float g_writtenTotalTime = 0.0f;
 
 	}
 
-	// Adds `[Fixes] fHolotapeDurationOffset` to the total time of the playing holotape.
-	// The engine sets the total once, when all lines are loaded. A total that differs from the one written last is new.
-	// The total only drives the time and progress display in the Pip-Boy. Playback is not changed.
+	// Adds the holotape duration offset to the total time of the playing holotape.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void UpdateHolotapeDuration() {
-		const float offsetMs = config::Get().fixes.holotapeDurationOffset * 1000.0f;
+		const float offsetMilliseconds = config::Get().fixes.holotapeDurationOffset * 1000.0f;
 		void* mapMenu = engine::GetMapMenu();
 
-		if (offsetMs == 0.0f || !mapMenu) {
+		if (offsetMilliseconds == 0.0f || !mapMenu) {
 			return;
 		}
 
+		// Total time only drives the display in the Pip-Boy, not playback.
 		float& totalTime = Field<float>(mapMenu, engine::kMapMenu_HolotapeTotalTime);
 
 		if (totalTime <= 0.0f) {
@@ -44,12 +44,14 @@ namespace sea::fixes {
 			return;
 		}
 
+		// If total time is still the written total time, offset was already added.
 		if (totalTime == g_writtenTotalTime) {
 			return;
 		}
 
 		const float engineTotalTime = totalTime;
-		totalTime = std::max(engineTotalTime + offsetMs, kMinTotalTime);
+		// A total time of 0 would stop the time display.
+		totalTime = std::max(engineTotalTime + offsetMilliseconds, kMinTotalTime);
 		g_writtenTotalTime = totalTime;
 
 		SEA_LOG("[Holotape] Total time %.1f s -> %.1f s", engineTotalTime / 1000.0f, totalTime / 1000.0f);

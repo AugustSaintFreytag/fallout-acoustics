@@ -25,7 +25,7 @@ namespace sea::debug {
 
 	}
 
-	// Starts timing a route. Returns start time or 0 if `[Debug] bLogRouteTiming` is off.
+	// Starts timing a route. Returns the start time, or 0 if disabled.
 	std::int64_t BeginRouteTiming() {
 		if (!config::Get().debug.logRouteTiming) {
 			return 0;
@@ -34,7 +34,7 @@ namespace sea::debug {
 		return timing::Now();
 	}
 
-	// Records time since `BeginRouteTiming`. Logs average and maximum every 500 sounds.
+	// Records the time of a route since the given start time.
 	void EndRouteTiming(std::int64_t startTime) {
 		if (startTime == 0) {
 			return;
@@ -55,8 +55,7 @@ namespace sea::debug {
 		const double averageMicroseconds = timing::TicksToMicroseconds(static_cast<double>(timings->totalTicks) / timings->numberOfSamples);
 		const double maxMicroseconds = timing::TicksToMicroseconds(static_cast<double>(timings->maxTicks));
 
-		SEA_LOG("[Timing] Route: %u sounds, Avg %.1f us, Max %.1f us (DeferEaxSets=%d)", timings->numberOfSamples,
-			averageMicroseconds, maxMicroseconds, config::Get().debug.deferEaxSets);
+		SEA_LOG("[Timing] Route: %u sounds, Avg %.1f us, Max %.1f us (DeferEaxSets=%d)", timings->numberOfSamples, averageMicroseconds, maxMicroseconds, config::Get().debug.deferEaxSets);
 
 		*timings = {};
 	}

@@ -62,44 +62,44 @@ namespace sea::engine {
 		return nullptr;
 	}
 
-	// Returns the editor ID of a form or empty string if not available. 
-	const char* GetEditorID(void* form) {
+	// Returns the editor id of a form, or an empty string if unavailable.
+	const char* GetEditorId(void* form) {
 		if (!form) {
 			return "";
 		}
 
-		using GetEditorIDFn = const char*(__thiscall*)(void* form);
+		using GetEditorIdFn = const char*(__thiscall*)(void* form);
 
 		void* vtable = Field<void*>(form, 0);
 
-		const auto getEditorID = Field<GetEditorIDFn>(vtable, kFormVtbl_GetEditorID);
-		const char* editorID = getEditorID(form);
+		const auto getEditorId = Field<GetEditorIdFn>(vtable, kFormVtbl_GetEditorID);
+		const char* editorId = getEditorId(form);
 
-		if (!editorID) {
+		if (!editorId) {
 			return "";
 		}
 
-		return editorID;
+		return editorId;
 	}
 
-	// Returns the form with a given editor ID, or null.
-	// Most forms are found only with JohnnyGuitar NVSE, which keeps their editor IDs.
+	// Returns the form with the given editor id, or null.
 	//
 	// Thread: Main
-	void* GetFormByEditorID(const char* editorID) {
-		using GetFormByEditorIDFn = void*(__cdecl*)(const char* editorID);
+	void* GetFormByEditorId(const char* editorId) {
+		using GetFormByEditorIdFn = void*(__cdecl*)(const char* editorId);
 
-		return reinterpret_cast<GetFormByEditorIDFn>(kForm_GetFormByEditorID)(editorID);
+		// The engine drops most editor ids. JohnnyGuitar keeps editor ids available.
+		return reinterpret_cast<GetFormByEditorIdFn>(kForm_GetFormByEditorID)(editorId);
 	}
 
-	// Returns the reference with the given form ID. Returns null if there is none or the form is no reference.
-	void* LookupReference(std::uint32_t formID) {
-		if (formID == 0) {
+	// Returns the reference with the given form id, or null if there is no such reference.
+	void* LookupReference(std::uint32_t formId) {
+		if (formId == 0) {
 			return nullptr;
 		}
 
-		using LookupFormByIDFn = void*(__cdecl*)(std::uint32_t formID);
-		void* form = reinterpret_cast<LookupFormByIDFn>(kLookupFormByID)(formID);
+		using LookupFormByIDFn = void*(__cdecl*)(std::uint32_t formId);
+		void* form = reinterpret_cast<LookupFormByIDFn>(kLookupFormByID)(formId);
 		const std::uint8_t formType = GetFormType(form);
 
 		if (formType != kFormType_TESObjectREFR && formType != kFormType_Character && formType != kFormType_Creature) {
@@ -109,7 +109,7 @@ namespace sea::engine {
 		return form;
 	}
 
-	std::uint32_t GetFormID(void* form) {
+	std::uint32_t GetFormId(void* form) {
 		if (!form) {
 			return 0;
 		}
@@ -117,7 +117,7 @@ namespace sea::engine {
 		return Field<std::uint32_t>(form, kForm_RefID);
 	}
 
-	// Returns the form type ID, 0 for null.
+	// Returns the type id of a form, or 0 for null.
 	std::uint8_t GetFormType(void* form) {
 		if (!form) {
 			return 0;
@@ -126,8 +126,7 @@ namespace sea::engine {
 		return Field<std::uint8_t>(form, kForm_TypeID);
 	}
 
-	// Returns the short record name of a form type, e.g. "STAT". 
-	// Returns string "?" for types unknown to plugin.
+	// Returns the short record name of a form type, or "?" for unknown types.
 	const char* FormTypeName(std::uint8_t formType) {
 		switch (formType) {
 		case kFormType_TESObjectACTI:
@@ -213,8 +212,8 @@ namespace sea::engine {
 		return Field<float>(reference, kRefr_Scale);
 	}
 
-	// Returns the size of the object bounds (OBND) of a given base form along its local axes.
-	// Size is in game units at a scale of 1. All zero if the form has no bounds set.
+	// Returns the unscaled size of the object bounds along local axes, in game units.
+	// Returns zero if the form has no bounds.
 	Vector3 GetBoundsSize(void* baseForm) {
 		if (!baseForm) {
 			return {};
@@ -232,7 +231,8 @@ namespace sea::engine {
 		return {axisSizes[0], axisSizes[1], axisSizes[2]};
 	}
 
-	// Writes the world bound sphere of a reference's loaded 3D to the given center and radius.
+	// Reads center and radius of the world bound of a reference.
+	// Returns false without loaded 3D.
 	bool GetWorldBound(void* reference, Vector3& center, float& radius) {
 		if (!reference) {
 			return false;
@@ -262,8 +262,7 @@ namespace sea::engine {
 		return radius > 0.0f;
 	}
 
-	// Returns the model path relative to "meshes\". 
-	// Returns empty string if the form type has no model or the path is empty.
+	// Returns the model path relative to the meshes folder, or an empty string without a model.
 	const char* GetModelPath(void* baseForm) {
 		std::uintptr_t modelOffset = 0;
 
@@ -325,14 +324,11 @@ namespace sea::engine {
 		return references;
 	}
 
-	// Returns the sound object for a form a game sound plays. 
-	// Returns null if the value is not a valid `TESSound`.
-	// 
-	// Safe to use with unset or stale values.
-	// Depends on JIP patch to be active.
+	// Returns the sound form played by a game sound, or null if invalid.
 	void* GetSourceSoundChecked(void* gameSound) {
 		std::uint32_t formAddress = 0;
 
+		// Only JIP sets the source sound. The field can hold an unset or stale value.
 		if (!mem::SafeRead32(&Field<std::uint8_t>(gameSound, kSound_SourceSound), formAddress) || formAddress == 0) {
 			return nullptr;
 		}

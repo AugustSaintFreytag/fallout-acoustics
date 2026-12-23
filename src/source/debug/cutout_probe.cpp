@@ -145,7 +145,7 @@ namespace sea::debug {
 			out[length - start] = '\0';
 		}
 
-		// Reads ID, flags, and path of a sound. Returns false if memory cannot be read.
+		// Reads id, flags, and path of a sound. Returns false if memory cannot be read.
 		bool ReadMapSound(void* sound, std::uint32_t soundId, MapSound& out) {
 			// Audio thread changes sounds while main thread reads them, so a read can fault.
 			__try {
@@ -221,7 +221,7 @@ namespace sea::debug {
 			}
 		}
 
-		// Finds a sound in the sound map by ID. Returns false if sound is missing or cannot be read.
+		// Finds a sound in the sound map by id. Returns false if sound is missing or cannot be read.
 		bool FindMapSound(std::uint32_t soundId, MapSound& out) {
 			__try {
 				std::uint32_t hashSize = 0;
@@ -243,6 +243,7 @@ namespace sea::debug {
 						}
 
 						void* sound = Field<void*>(item, engine::kSoundMapItem_Sound);
+
 						return sound && ReadMapSound(sound, soundId, out);
 					}
 				}
@@ -293,7 +294,7 @@ namespace sea::debug {
 				return "(no cell)";
 			}
 
-			return engine::GetEditorID(cell);
+			return engine::GetEditorId(cell);
 		}
 
 		// Logs the state of the audio manager, optionally with a list of stuck sounds.
@@ -359,7 +360,7 @@ namespace sea::debug {
 			}
 		}
 
-		// Logs callers of play requests on handles without a sound ID.
+		// Logs callers of play requests on handles without a sound id.
 		//
 		// Thread: Any
 		void LogInvalidRequestCallers(const CutoutRecords& records) {
@@ -371,7 +372,7 @@ namespace sea::debug {
 			}
 		}
 
-		// Logs a lost sound and where it got stuck.
+		// Logs a lost sound and the place where the sound got stuck.
 		void LogLostSound(std::uint32_t soundId, const PendingRequest& request, bool foundInSoundMap, const MapSound& sound, double ageMilliseconds) {
 			char modulePath[MAX_PATH] = "";
 			const char* moduleName = mem::ModuleNameAt(request.caller, modulePath, sizeof(modulePath));
@@ -542,7 +543,7 @@ namespace sea::debug {
 
 		auto records = g_cutoutRecords.Lock();
 
-		// If handle has no sound ID, the engine could not create the sound. Request is counted as invalid.
+		// If handle has no sound id, the engine could not create the sound. Request is counted as invalid.
 		if (soundId == kInvalidSoundId) {
 			++records->window.invalidRequests;
 			++records->invalidRequestCallers[caller];
@@ -578,7 +579,7 @@ namespace sea::debug {
 		bool logFailure = false;
 
 		RecentStart start;
-		
+
 		start.time = now;
 		start.soundId = soundId;
 		start.typeFlags = typeFlags;

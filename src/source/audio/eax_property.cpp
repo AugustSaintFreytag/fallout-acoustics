@@ -15,29 +15,24 @@ namespace sea::eax {
 
 	}
 
-	// Returns the given decibel value converted to millibels.
-	// Clamps to the EAX level range [kMinLevel, 0].
+	// Returns the given decibels in millibels, clamped to the EAX level range.
 	LONG DecibelsToMillibels(float decibels) {
 		const LONG millibels = static_cast<LONG>(std::lround(decibels * 100.0f));
 		return std::clamp(millibels, kMinLevel, 0L);
 	}
 
-	// Returns the given source level in dB converted to millibels.
-	// Clamps to the source level range [kMinLevel, kMaxSourceLevel].
-	//
-	// OpenAL Soft lets direct and room level go above 0 dB, up to +10 dB.
-	// Reference at "al/source.cpp", "eax_create_direct_filter_param".
+	// Returns the given source level in millibels, clamped to the EAX source level range.
 	LONG SourceLevelToMillibels(float decibels) {
 		const LONG millibels = static_cast<LONG>(std::lround(decibels * 100.0f));
+		// OpenAL Soft lets direct and room level go above 0 dB, up to +10 dB.
+		// Reference at "al/source.cpp", "eax_create_direct_filter_param".
 		return std::clamp(millibels, kMinLevel, kMaxSourceLevel);
 	}
 
-	// Sets an EAX property through a buffer's property set.
-	// Returns true on success.
+	// Sets an EAX property through the property set of a buffer. Returns true on success.
 	//
 	// Thread: Audio
-	bool SetProperty(IKsPropertySet* propertySet, const GUID& propertySetId, ULONG propertyId, const void* data, ULONG size,
-		const char* description) {
+	bool SetProperty(IKsPropertySet* propertySet, const GUID& propertySetId, ULONG propertyId, const void* data, ULONG size, const char* description) {
 		const HRESULT result = propertySet->Set(propertySetId, propertyId, nullptr, 0, const_cast<void*>(data), size);
 
 		if (FAILED(result) && g_setFailuresLogged < 10) {

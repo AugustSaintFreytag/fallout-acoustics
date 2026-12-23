@@ -18,25 +18,22 @@ namespace sea::occlusion {
 
 		constexpr float kStepPastHit = 1.0f;  // Game units
 
-		// Hits this close to the sound are the surface the source is mounted on or the floor under it.
-		// A wall on the far side of the source should be further away than this.
+		// Radius around the sound in which hits are ignored.
 		constexpr float kSourceIgnoreRadius = 12.0f;  // Game units
 
-		// References with their origin this close to the sound are the emitter (`PlaySound3D`, placed emitters).
+		// Maximum distance between a sound and the origin of the emitter.
 		constexpr float kEmitterOriginRadius = 8.0f;  // Game units
 
-		// Objects this close to each other along the ray form one layer: seams, back-to-back walls, a door in its frame.
-		// Back-to-back kit walls were seen 48 units apart along the ray.
+		// Maximum gap between two occluders of one layer.
 		constexpr float kLayerMergeGap = 64.0f;  // Game units
 
 		// Share of `fWallLevel` for a layer made of doors only.
 		constexpr float kDoorWeight = 0.5f;
 
-		// The engine's AI sight ray. In Phase 0 all ray layers gave the same hits. Filtering is done on the hits instead.
+		// Collision layer of the ray, same as the sight ray of the engine's AI.
 		constexpr std::uint8_t kRayLayer = engine::kLayer_LineOfSight;
 
 		// Checks if a hit on the given collision layer can occlude.
-		// Layer 0 is also the result of a failed layer read and never occludes.
 		bool IsOccluderLayer(std::uint8_t layer) {
 			switch (layer) {
 				case engine::kLayer_Static:
@@ -46,6 +43,7 @@ namespace sea::occlusion {
 				case engine::kLayer_Terrain:
 				case engine::kLayer_Ground:
 					return true;
+				// Layer 0 is also the result of a failed layer read.
 				default:
 					return false;
 			}
@@ -55,16 +53,16 @@ namespace sea::occlusion {
 			return engine::GetFormType(engine::GetBaseForm(reference)) == engine::kFormType_TESObjectDOOR;
 		}
 
-		// Checks if the given reference is smaller than `fMinOccluderSize`: furniture, clutter, poles.
-		// Doors always occlude. A closed door alone fills its frame's opening.
-		// Objects without usable bounds are not filtered here.
+		// Checks if the given reference is too small to occlude.
 		bool IsTooSmallToOcclude(void* reference) {
+			// If reference is a door, size is ignored, as a closed door fills the whole frame.
 			if (IsDoor(reference)) {
 				return false;
 			}
 
 			const float horizontalSize = OccluderSize(reference);
 
+			// If reference has no usable bounds, reference is kept as an occluder.
 			if (horizontalSize <= 0.0f) {
 				return false;
 			}
@@ -80,24 +78,23 @@ namespace sea::occlusion {
 		}
 
 		// Checks if the given reference is the emitter of a sound at the given position.
-		// The engine plays object sounds at the origin of the emitter reference.
 		bool IsEmitter(void* reference, const Vector3& sound) {
 			if (!reference) {
 				return false;
 			}
 
+			// The engine plays object sounds at the origin of the emitter.
 			return Distance(engine::GetPosition(reference), sound) <= kEmitterOriginRadius;
 		}
 
-		// Casts between two points and again from just past each hit. Adds every hit to given hits.
-		// Optionally stops at the first hit on the emitter of the sound at the given sound position.
-		void CastThrough(const Vector3& from, const Vector3& to, const Vector3& sound, std::vector<engine::RaycastResult>& hits,
-			int& casts, bool stopAtEmitter) {
+		// Collects all hits between two points, optionally up to the emitter.
+		void CastThrough(const Vector3& from, const Vector3& to, const Vector3& sound, std::vector<engine::RaycastResult>& hits, int& casts, bool stopAtEmitter) {
 			const Vector3 step = Normalize(to - from) * kStepPastHit;
 			const float totalLength = Distance(from, to);
 			Vector3 start = from;
 
 			for (int hitIndex = 0; hitIndex <= kMaxHitsPerDirection; ++hitIndex) {
+				// All ray layers gave the same hits in tests, so hits are filtered after the cast instead.
 				const engine::RaycastResult hit = engine::CastRay(start, to, kRayLayer);
 				++casts;
 
@@ -119,7 +116,7 @@ namespace sea::occlusion {
 			}
 		}
 
-		// Returns the share of `fWallLevel` that the given reference adds as an occluder.
+		// Returns the weight of the given reference as an occluder.
 		float GetOccluderWeight(void* reference) {
 			if (IsDoor(reference)) {
 				return kDoorWeight;
@@ -128,8 +125,7 @@ namespace sea::occlusion {
 			return 1.0f;
 		}
 
-		// Widens the occluder of the given reference to include a hit at the given distance.
-		// Adds an occluder if there is none.
+		// Adds a hit at the given distance to the occluder of the given reference.
 		void AddToOccluders(std::vector<Occluder>& occluders, void* reference, float distance, std::uint8_t collisionLayer) {
 			for (Occluder& occluder : occluders) {
 				if (occluder.reference == reference) {
@@ -143,7 +139,7 @@ namespace sea::occlusion {
 			occluders.push_back({reference, collisionLayer, distance, distance, GetOccluderWeight(reference)});
 		}
 
-		// Merges occluders into layers. Occluders that overlap or lie within `kLayerMergeGap` of each other share a layer.
+		// Merges occluders in close proximity into layers.
 		std::vector<OcclusionLayer> MergeOccluders(std::vector<Occluder>& occluders) {
 			std::sort(occluders.begin(), occluders.end(), [](const Occluder& left, const Occluder& right) {
 				return left.nearDistance < right.nearDistance;
@@ -152,6 +148,8 @@ namespace sea::occlusion {
 			std::vector<OcclusionLayer> layers;
 
 			for (const Occluder& occluder : occluders) {
+				// Seams, back-to-back walls, and doors in frames count as one layer.
+				// Back-to-back kit walls were seen 48 units apart along the ray.
 				if (layers.empty() || occluder.nearDistance > layers.back().farDistance + kLayerMergeGap) {
 					layers.push_back({{}, occluder.nearDistance, occluder.farDistance, 0.0f});
 				}
@@ -166,7 +164,7 @@ namespace sea::occlusion {
 			return layers;
 		}
 
-		// Inserts a terrain layer at its distance among the given layers, which are sorted by distance.
+		// Inserts a terrain layer into layers sorted by distance.
 		void InsertTerrainLayer(std::vector<OcclusionLayer>& layers, const Occluder& terrain) {
 			const auto position = std::find_if(layers.begin(), layers.end(), [&terrain](const OcclusionLayer& layer) {
 				return layer.nearDistance > terrain.nearDistance;
@@ -177,8 +175,7 @@ namespace sea::occlusion {
 
 	}
 
-	// Returns the larger horizontal side of the base form's object bounds times the scale of the given reference.
-	// Forms can lack object bounds (return as 0 for all axes). Fall back to diameter of world bound sphere.
+	// Returns the horizontal size of the given reference in game units.
 	float OccluderSize(void* reference) {
 		const Vector3 boundsSize = engine::GetBoundsSize(engine::GetBaseForm(reference));
 		const float horizontalSize = std::max(boundsSize.x, boundsSize.y);
@@ -187,6 +184,7 @@ namespace sea::occlusion {
 			return horizontalSize * engine::GetScale(reference);
 		}
 
+		// Forms can lack object bounds, so the world bound is the fallback.
 		Vector3 center;
 		float radius = 0.0f;
 
@@ -197,16 +195,7 @@ namespace sea::occlusion {
 		return radius * 2.0f;
 	}
 
-	// Counts physical layers between listener and sound. Casts from listener to sound and back past each hit.
-	// Casts end at the world bound center of the given emitter of the last probe if its origin is still at sound position.
-	// Multiple occluders in close proximity may be merged into single layer.
-	//
-	// Counts hits on static, animated static, transparent, props, terrain and ground layers only.
-	// Skips actors, references smaller than `fMinOccluderSize`, the emitter's own reference and hits near the sound.
-	// Skips objects in `[OcclusionOccluderBlacklist]`. Sounds of an emitter in `[OcclusionEmitterBlacklist]` are never occluded.
-	//
-	// Line of sight ends where the ray enters the emitter. Hits past that point are inside or behind the source.
-	// Emitter origins can sit inside a wall or under the floor.
+	// Probes physical layers between listener and sound.
 	//
 	// Thread: Main
 	ProbeResult ProbeOcclusion(const Vector3& listener, const Vector3& source, void* knownEmitter) {
@@ -219,6 +208,7 @@ namespace sea::occlusion {
 		if (IsExcludedEmitter(knownEmitter)) {
 			result.emitter = knownEmitter;
 			result.emitterExcluded = true;
+
 			return result;
 		}
 
@@ -227,6 +217,7 @@ namespace sea::occlusion {
 		float emitterRadius = 0.0f;
 
 		if (knownEmitter && engine::GetWorldBound(knownEmitter, emitterCenter, emitterRadius)) {
+			// Emitter origins can sit inside a wall or under the floor.
 			target = emitterCenter;
 		}
 
@@ -268,6 +259,8 @@ namespace sea::occlusion {
 		for (const engine::RaycastResult& hit : hits) {
 			const float distance = Distance(listener, hit.point);
 
+			// If hit is close to the sound or past the emitter, hit is part of the source and ignored.
+			// Hits close to the sound are the surface below or behind the source.
 			if (Distance(hit.point, target) <= kSourceIgnoreRadius || distance > emitterDistance) {
 				continue;
 			}

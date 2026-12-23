@@ -28,7 +28,7 @@ namespace sea::effects {
 			return (soundFlags & (engine::kSound_3D | engine::kSound_2DRadius)) != 0;
 		}
 
-		// Checks if the given sound was scaled before. `Play` can run more than once for one sound.
+		// Checks if the given sound was scaled before.
 		bool WasScaled(std::uint32_t soundId) {
 			for (const std::uint32_t scaledId : g_scaledSoundIds) {
 				if (scaledId == soundId) {
@@ -46,8 +46,7 @@ namespace sea::effects {
 
 	}
 
-	// Multiplies the min and max attenuation distance of a 3D sound by `[Sources] fDistanceAttenuationFactor`.
-	// Called before the original `Play`. Scales each sound once.
+	// Scales the attenuation distances of a sound by the attenuation factor.
 	//
 	// Thread: Audio
 	void ScaleAttenuationDistances(void* sound) {
@@ -57,6 +56,7 @@ namespace sea::effects {
 
 		const std::uint32_t soundId = Field<std::uint32_t>(sound, engine::kSound_ID);
 
+		// If scaled before, sound is skipped, as `Play` can run more than once for one sound.
 		if (WasScaled(soundId)) {
 			return;
 		}

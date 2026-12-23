@@ -89,18 +89,16 @@ namespace sea::effects {
 			}
 
 			g_unsupportedFormatLogged = true;
-			SEA_LOG("[Voice] Format is not supported: Tag=%u Bits=%u Channels=%u. Only 16-bit PCM is filtered.",
-				format.wFormatTag, format.wBitsPerSample, format.nChannels);
+			SEA_LOG("[Voice] Format is not supported: Tag=%u Bits=%u Channels=%u. Only 16-bit PCM is filtered.", format.wFormatTag, format.wBitsPerSample, format.nChannels);
 		}
 
 	}
 
-	// Filters the buffer of a covered voice in place, with the preset of its cover. 
-	// Called before the original `Play`.
-	// DSOAL only: native DirectSound applies the vanilla effect.
+	// Filters the buffer of a covered voice with the preset of the voice cover.
 	//
 	// Thread: Audio
 	void ProcessVoiceFilter(void* gameSound) {
+		// Without DSOAL, native DirectSound applies the vanilla effect.
 		if (!config::Get().vocals.enabled || reverb::IsBypassed() || !audio::IsDSOALLoaded()) {
 			return;
 		}
@@ -112,7 +110,7 @@ namespace sea::effects {
 			return;
 		}
 
-		// Holotapes get the tape filter instead, also where JIP marks them as Modulated.
+		// Holotapes get the tape filter instead, also where JIP marks holotapes as modulated.
 		if (engine::IsHolotapeSound(gameSound)) {
 			return;
 		}
@@ -152,17 +150,15 @@ namespace sea::effects {
 		}
 
 		const WAVEFORMATEX& format = lock.format;
-		const std::size_t frameCount = lock.FrameCount();
-		const double gainDb = ApplyMaskFilter(lock.Samples(), frameCount, format.nChannels,
-			static_cast<double>(format.nSamplesPerSec), *preset);
+		const std::size_t numberOfFrames = lock.GetNumberOfFrames();
+		const double gainDecibels = ApplyMaskFilter(lock.Samples(), numberOfFrames, format.nChannels, static_cast<double>(format.nSamplesPerSec), *preset);
 
 		g_filteredBuffers.Remember(bufferAddress, hash::Fnv1a(lock.audio, lock.audioBytes));
 		audio::UnlockPcmBuffer(lock);
 
-		const double durationSeconds = static_cast<double>(frameCount) / format.nSamplesPerSec;
+		const double durationSeconds = static_cast<double>(numberOfFrames) / format.nSamplesPerSec;
 
-		SEA_LOG("[Voice] Filtered %p as %s: %lu Hz, %u ch, %.2f s, Gain %+.1f dB, Path=\"%.200s\"", gameSound,
-			VoiceCoverName(cover), format.nSamplesPerSec, format.nChannels, durationSeconds, gainDb, path);
+		SEA_LOG("[Voice] Filtered %p as %s: %lu Hz, %u ch, %.2f s, Gain %+.1f dB, Path=\"%.200s\"", gameSound, VoiceCoverName(cover), format.nSamplesPerSec, format.nChannels, durationSeconds, gainDecibels, path);
 	}
 
 }

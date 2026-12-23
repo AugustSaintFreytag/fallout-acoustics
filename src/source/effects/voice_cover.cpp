@@ -27,12 +27,12 @@ namespace sea::effects {
 		// Thread: Any (Read)
 		std::atomic<const std::unordered_map<std::uint32_t, VoiceCover>*> g_listedFaceCovers{nullptr};
 
-		// Returns the voice cover kind of the given worn armor item.
+		// Returns the voice cover of the given armor.
 		VoiceCover ClassifyArmor(const engine::ArmorMap& armor) {
 			const std::unordered_map<std::uint32_t, VoiceCover>* listedFaceCovers = g_listedFaceCovers.load(std::memory_order_acquire);
 
 			if (listedFaceCovers) {
-				const auto listedFaceCoverEntry = listedFaceCovers->find(engine::GetFormID(armor.armor));
+				const auto listedFaceCoverEntry = listedFaceCovers->find(engine::GetFormId(armor.armor));
 
 				if (listedFaceCoverEntry != listedFaceCovers->end()) {
 					return listedFaceCoverEntry->second;
@@ -81,7 +81,7 @@ namespace sea::effects {
 		g_listedFaceCovers.store(listedFaceCovers, std::memory_order_release);
 	}
 
-	// Returns a designation for the given voice cover.
+	// Returns the name of a voice cover.
 	const char* VoiceCoverName(VoiceCover cover) {
 		switch (cover) {
 		case VoiceCover::Light:
@@ -98,14 +98,14 @@ namespace sea::effects {
 		}
 	}
 
-	// Returns the cover of the given actor and their worn items.
+	// Returns the voice cover of the given actor.
 	VoiceCover ClassifySpeaker(void* actor) {
 		engine::ArmorMap worn[engine::kBipedAnim_NumberOfSlots];
-		const std::size_t count = engine::GetNumberOfEquippedItems(actor, worn, std::size(worn));
+		const std::size_t numberOfItems = engine::CollectEquippedItems(actor, worn, std::size(worn));
 
 		VoiceCover cover = VoiceCover::None;
 
-		for (std::size_t index = 0; index < count; ++index) {
+		for (std::size_t index = 0; index < numberOfItems; ++index) {
 			const VoiceCover itemCover = ClassifyArmor(worn[index]);
 
 			if (itemCover > cover) {
@@ -116,27 +116,26 @@ namespace sea::effects {
 		return cover;
 	}
 
-	// Classifies the player's worn armor for player sounds. 
-	// Covers sounds that do not pass through `Actor::VoiceSoundFunction`.
+	// Updates the voice cover of the player.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void UpdatePlayerCover() {
 		if (!config::Get().vocals.enabled) {
 			return;
 		}
 
+		// Some player sounds do not pass through `Actor::VoiceSoundFunction` and need the cover from here.
 		g_playerCover = ClassifySpeaker(mem::Global<void*>(engine::kPlayerSingleton));
 	}
 
-	// Returns the player's cover from the last frame.
+	// Returns the voice cover of the player.
 	//
 	// Thread: Any
 	VoiceCover PlayerCover() {
 		return g_playerCover;
 	}
 
-	// Returns the sound flags that tag a voice with its cover. 
-	// Speaker kind uses the vanilla `Modulated` flag.
+	// Returns the sound flags for a voice cover.
 	std::uint32_t VoiceCoverFlags(VoiceCover cover) {
 		switch (cover) {
 		case VoiceCover::Light:
@@ -146,6 +145,7 @@ namespace sea::effects {
 			return engine::kSound_CoverFull;
 
 		case VoiceCover::Speaker:
+			// Vanilla already marks voices from speakers as modulated.
 			return engine::kSound_Modulated;
 
 		default:
@@ -153,7 +153,7 @@ namespace sea::effects {
 		}
 	}
 
-	// Returns the determined voice cover of a voice from the given sound flags.
+	// Returns the voice cover for the given sound flags.
 	VoiceCover VoiceCoverFromFlags(std::uint32_t soundFlags) {
 		// If engine set Modulated, like for intercoms, voice passes through a speaker.
 		if (soundFlags & engine::kSound_Modulated) {

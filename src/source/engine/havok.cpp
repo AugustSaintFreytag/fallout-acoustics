@@ -18,9 +18,7 @@ namespace sea::engine {
 
 	namespace {
 
-		// Pick data collection used for a Havok physics engine ray (like `bhkPickData`). 
-		// Unnamed fields are set as JIP's `_GetRayCastObject` sets them.
-
+		// Pick data of a Havok ray, laid out like `bhkPickData`.
 		struct alignas(16) PickProperties {
 			float from[4];  // 00, Havok units
 			float to[4];  // 10, Havok units
@@ -62,9 +60,7 @@ namespace sea::engine {
 
 		thread_local bool t_insidePluginCast = false;
 
-		// Returns the collision group of the player's character controller. 
-		// A ray with this group ignores the player.
-		// Returns 0 if the chain is not available (e.g., before the player has loaded in).
+		// Returns the collision group of the player's character controller, or 0 if unavailable.
 		std::uint32_t PlayerCollisionGroup() {
 			const std::uintptr_t chain[] = {
 				kActor_BaseProcess,
@@ -90,9 +86,8 @@ namespace sea::engine {
 			return filterInfo & kFilterGroupMask;
 		}
 
-		// Runs an engine object pick with the given pick properties and returns hits, or null if nothing was hit.
-		// Property `hitFraction` is less than 1 if the ray hit an object or geometry.
-		// An exception in the engine is counted as no hit.
+		// Runs an engine pick with the given pick properties.
+		// Returns the hit object, or null if nothing was hit.
 		void* PickObject(PickProperties* pickProperties) {
 			void* tes = mem::Global<void*>(kTESSingleton);
 
@@ -105,18 +100,18 @@ namespace sea::engine {
 			__try {
 				return pickObject(tes, pickProperties, true);
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				// An exception in the engine counts as no hit.
 				pickProperties->hitFraction = 1.0f;
 
 				return nullptr;
 			}
 		}
 
-		// Returns the collision layer of a hit object. 
-		// Returns 0 if unreadable.
-		// Read from the root of its `hkCdBody` parents. 
+		// Returns the collision layer of a hit object, or 0 if unreadable.
 		std::uint8_t HitLayer(void* cdBody) {
 			std::uint32_t body = reinterpret_cast<std::uint32_t>(cdBody);
 
+			// Only the root of the parent bodies holds the collision layer.
 			for (int depth = 0; body != 0 && depth < kMaxCdBodyDepth; ++depth) {
 				std::uint32_t parent = 0;
 
@@ -142,16 +137,14 @@ namespace sea::engine {
 
 	}
 
-	// Checks if raycasting runs on the calling thread. 
-	// Hooks on the engine's pick function use it to skip plugin casts.
+	// Checks if the calling thread is inside a plugin cast.
 	//
 	// Thread: Any
 	bool IsInsidePluginCast() {
 		return t_insidePluginCast;
 	}
 
-	// Returns the name of a collision layer for the log. 
-	// Returns string "?" is returned for unknown values.
+	// Returns the name of a collision layer, or "?" for unknown layers.
 	const char* CollisionLayerName(std::uint8_t layer) {
 		if (layer >= std::size(kLayerNames)) {
 			return "?";
@@ -160,25 +153,26 @@ namespace sea::engine {
 		return kLayerNames[layer];
 	}
 
-	// Casts a ray from an origin in a direction (in game units) and returns the nearest hit. 
-	// Casting automatically ignores the player's own collision geometry.
+	// Casts a ray between two points in game units and returns the nearest hit.
 	//
 	// Thread: Main
-	RaycastResult CastRay(const Vector3& origin, const Vector3& direction, std::uint8_t layer) {
+	RaycastResult CastRay(const Vector3& from, const Vector3& to, std::uint8_t layer) {
 		PickProperties pickProperties;
 		std::memset(&pickProperties, 0, sizeof(pickProperties));
 
-		pickProperties.from[0] = origin.x * kHavokScale;
-		pickProperties.from[1] = origin.y * kHavokScale;
-		pickProperties.from[2] = origin.z * kHavokScale;
-		pickProperties.to[0] = direction.x * kHavokScale;
-		pickProperties.to[1] = direction.y * kHavokScale;
-		pickProperties.to[2] = direction.z * kHavokScale;
+		pickProperties.from[0] = from.x * kHavokScale;
+		pickProperties.from[1] = from.y * kHavokScale;
+		pickProperties.from[2] = from.z * kHavokScale;
+		pickProperties.to[0] = to.x * kHavokScale;
+		pickProperties.to[1] = to.y * kHavokScale;
+		pickProperties.to[2] = to.z * kHavokScale;
 
 		pickProperties.hitFraction = 1.0f;
+		// Unnamed fields are set like in `_GetRayCastObject` of JIP.
 		pickProperties.unk44[0] = -1;  // +0x44
 		pickProperties.unk44[3] = -1;  // +0x50
-		
+
+		// A ray with the collision group of the player ignores the player.
 		pickProperties.filterInfo = PlayerCollisionGroup() | (layer & 0x7F);
 
 		t_insidePluginCast = true;
@@ -198,7 +192,7 @@ namespace sea::engine {
 
 		result.hit = true;
 		result.fraction = pickProperties.hitFraction;
-		result.point = origin + (direction - origin) * pickProperties.hitFraction;
+		result.point = from + (to - from) * pickProperties.hitFraction;
 		result.object = object;
 		result.reference = GetParentReference(object);
 		result.layer = HitLayer(pickProperties.cdBody);

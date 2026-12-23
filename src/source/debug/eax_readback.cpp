@@ -28,11 +28,11 @@ namespace sea::debug {
 
 	}
 
-	// Logs what OpenAL Soft holds for FX slot 0 if `[Debug] iReadbackCount` is set.
+	// Logs what OpenAL Soft holds for FX slot 0 if `[Debug] iNumberOfReadbacks` is set.
 	//
 	// Thread: Audio
 	void ReadBackSlot(IKsPropertySet* propertySet) {
-		if (config::Get().debug.readbackCount == 0) {
+		if (config::Get().debug.numberOfReadbacks == 0) {
 			return;
 		}
 
@@ -47,16 +47,14 @@ namespace sea::debug {
 			return;
 		}
 
-		SEA_LOG("[Readback] Slot 0: Volume %ld mB, Env %u, Size %.1f, Room %ld, RoomHF %ld, Decay %.2fs, Reflections %ld, Reverb %ld",
-			volume, reverb.environment, reverb.environmentSize, reverb.room, reverb.roomHF, reverb.decayTime,
-			reverb.reflections, reverb.reverb);
+		SEA_LOG("[Readback] Slot 0: Volume %ld mB, Env %u, Size %.1f, Room %ld, RoomHF %ld, Decay %.2fs, Reflections %ld, Reverb %ld", volume, reverb.environment, reverb.environmentSize, reverb.room, reverb.roomHF, reverb.decayTime, reverb.reflections, reverb.reverb);
 	}
 
-	// Logs active slots and slot 0 send of the first `iReadbackCount` routed sounds.
+	// Logs active slots and slot 0 send of the first `iNumberOfReadbacks` routed sounds.
 	//
 	// Thread: Audio
 	void ReadBackSource(IKsPropertySet* propertySet, const char* label) {
-		if (g_sourceReadbacksDone >= config::Get().debug.readbackCount) {
+		if (g_sourceReadbacksDone >= config::Get().debug.numberOfReadbacks) {
 			return;
 		}
 
@@ -73,8 +71,7 @@ namespace sea::debug {
 			return;
 		}
 
-		SEA_LOG("[Readback] Source (%s): Active {%s, %s}, Send[0] %s %ld mB", label, SlotName(slots.slots[0]),
-			SlotName(slots.slots[1]), SlotName(sends[0].receivingFXSlotID), sends[0].send);
+		SEA_LOG("[Readback] Source (%s): Active {%s, %s}, Send[0] %s %ld mB", label, SlotName(slots.slots[0]), SlotName(slots.slots[1]), SlotName(sends[0].receivingFXSlotID), sends[0].send);
 	}
 
 }

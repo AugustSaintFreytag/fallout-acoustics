@@ -18,20 +18,19 @@ namespace sea::debug {
 		// Writes worn items in head slots with their slots and power armor flag to given buffer.
 		void DescribeHeadItems(void* actor, char* buffer, std::size_t size) {
 			engine::ArmorMap worn[engine::kBipedAnim_NumberOfSlots];
-			const std::size_t count = engine::GetNumberOfEquippedItems(actor, worn, std::size(worn));
+			const std::size_t numberOfItems = engine::CollectEquippedItems(actor, worn, std::size(worn));
 
 			std::snprintf(buffer, size, " none");
 			std::size_t usedLength = 0;
 
-			for (std::size_t index = 0; index < count; ++index) {
+			for (std::size_t index = 0; index < numberOfItems; ++index) {
 				const engine::ArmorMap& item = worn[index];
 
 				if (!(item.slotMask & kHeadSlots)) {
 					continue;
 				}
 
-				const int written = std::snprintf(buffer + usedLength, size - usedLength, " %08X '%s' Slots=%05X PA=%d;",
-					engine::GetFormID(item.armor), engine::GetEditorID(item.armor), item.slotMask, item.isPowerArmor);
+				const int written = std::snprintf(buffer + usedLength, size - usedLength, " %08X '%s' Slots=%05X PA=%d;", engine::GetFormId(item.armor), engine::GetEditorId(item.armor), item.slotMask, item.isPowerArmor);
 
 				if (written < 0 || usedLength + written >= size) {
 					return;
@@ -50,8 +49,7 @@ namespace sea::debug {
 		char headItems[512];
 		DescribeHeadItems(actor, headItems, sizeof(headItems));
 
-		SEA_LOG("[Cover] %08X '%s': %s (Vanilla Modulated=%d) Head items:%s", engine::GetFormID(actor),
-			engine::GetEditorID(actor), effects::VoiceCoverName(cover), vanillaModulated, headItems);
+		SEA_LOG("[Cover] %08X '%s': %s (Vanilla Modulated=%d) Head items:%s", engine::GetFormId(actor), engine::GetEditorId(actor), effects::VoiceCoverName(cover), vanillaModulated, headItems);
 	}
 
 }

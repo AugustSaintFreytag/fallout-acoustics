@@ -10,10 +10,10 @@ namespace sea::occlusion {
 
 	namespace {
 
-		constexpr double kReportIntervalMs = 5000.0;
-		constexpr double kWarningIntervalMs = 30000.0;
+		constexpr double kReportIntervalMilliseconds = 5000.0;
+		constexpr double kWarningIntervalMilliseconds = 30000.0;
 
-		// A depleted budget warns when sounds wait this many times `fRefreshInterval` between probes.
+		// Factor on the refresh interval from which a depleted budget is worth a warning.
 		constexpr double kWarningRefreshFactor = 1.5;
 
 		// Sums of frame statistics over one report interval.
@@ -31,11 +31,8 @@ namespace sea::occlusion {
 		OcclusionStatistics g_statistics;
 		std::int64_t g_lastWarningTime = 0;
 
-		// Logs the budget load of an interval. 100% means probing every sound in range each `fRefreshInterval`
-		// takes the whole `iRayBudget`. Above 100% sounds wait longer than `fRefreshInterval` for their next probe.
-		// Logs with `[Debug] bLogOcclusion`. Logs as a warning at most every 30 seconds if the budget ran out
-		// and sounds waited at least `kWarningRefreshFactor` times `fRefreshInterval` between probes.
-		void Report(const OcclusionStatistics& statistics, double seconds, std::int64_t now) {
+		// Reports the budget load of an interval.
+		void ReportStatistics(const OcclusionStatistics& statistics, double seconds, std::int64_t now) {
 			const config::Settings& settings = config::Get();
 			const double frames = static_cast<double>(statistics.frames);
 			const double framesPerSecond = frames / seconds;
@@ -62,6 +59,7 @@ namespace sea::occlusion {
 			double load = 0.0;
 
 			if (availableCasts > 0.0) {
+				// At 100%, probing every sound in range once per refresh interval takes the whole ray budget.
 				load = requiredCasts / availableCasts * 100.0;
 			}
 
@@ -76,7 +74,7 @@ namespace sea::occlusion {
 
 			const bool isDelayed = statistics.depletedFrames > 0 && effectiveRefresh > refreshInterval * kWarningRefreshFactor;
 			const bool isWarningDue = g_lastWarningTime == 0
-				|| timing::TicksToMilliseconds(static_cast<double>(now - g_lastWarningTime)) >= kWarningIntervalMs;
+				|| timing::TicksToMilliseconds(static_cast<double>(now - g_lastWarningTime)) >= kWarningIntervalMilliseconds;
 			const bool isWarning = isDelayed && isWarningDue;
 
 			if (!settings.debug.logOcclusion && !isWarning) {
@@ -90,15 +88,12 @@ namespace sea::occlusion {
 				g_lastWarningTime = now;
 			}
 
-			SEA_LOG("[Occlusion] %sBudget: %.0f%% (sounds: %.0f live, %.0f in range, probes: %.0f/s at %.1f casts, "
-					"casts: %.0f/s of %.0f/s, refresh: %.2fs of %.2fs, depleted: %.0f%% of frames)",
-				prefix, load, liveSounds, soundsInRange, probesPerSecond, castsPerProbe, castsPerSecond, availableCasts,
-				effectiveRefresh, refreshInterval, depletedShare);
+			SEA_LOG("[Occlusion] %sBudget: %.0f%% (sounds: %.0f live, %.0f in range, probes: %.0f/s at %.1f casts, casts: %.0f/s of %.0f/s, refresh: %.2fs of %.2fs, depleted: %.0f%% of frames)", prefix, load, liveSounds, soundsInRange, probesPerSecond, castsPerProbe, castsPerSecond, availableCasts, effectiveRefresh, refreshInterval, depletedShare);
 		}
 
 	}
 
-	// Adds the counts of one occlusion update. Reports the budget load every 5 seconds.
+	// Records the statistics of one occlusion update.
 	//
 	// Thread: Main
 	void RecordFrame(const FrameStatistics& frame) {
@@ -118,13 +113,13 @@ namespace sea::occlusion {
 			g_statistics.depletedFrames += 1;
 		}
 
-		const double elapsedMs = timing::TicksToMilliseconds(static_cast<double>(now - g_statistics.startTime));
+		const double elapsedMilliseconds = timing::TicksToMilliseconds(static_cast<double>(now - g_statistics.startTime));
 
-		if (elapsedMs < kReportIntervalMs) {
+		if (elapsedMilliseconds < kReportIntervalMilliseconds) {
 			return;
 		}
 
-		Report(g_statistics, elapsedMs / 1000.0, now);
+		ReportStatistics(g_statistics, elapsedMilliseconds / 1000.0, now);
 		g_statistics = OcclusionStatistics{};
 		g_statistics.startTime = now;
 	}

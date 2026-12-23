@@ -37,9 +37,9 @@ namespace sea::effects {
 		return peak;
 	}
 
-	// Applies soft clipping (tanh) to the signal. Scaled to keep the peak level.
-	inline void Saturate(std::vector<double>& signal, double driveDb) {
-		if (driveDb <= 0.0) {
+	// Applies soft clipping to the signal and keeps the peak level.
+	inline void Saturate(std::vector<double>& signal, double driveDecibels) {
+		if (driveDecibels <= 0.0) {
 			return;
 		}
 
@@ -49,7 +49,7 @@ namespace sea::effects {
 			return;
 		}
 
-		const double drive = DecibelsToGain(driveDb);
+		const double drive = DecibelsToGain(driveDecibels);
 		const double normalization = std::tanh(drive);
 
 		for (double& sample : signal) {
@@ -57,18 +57,19 @@ namespace sea::effects {
 		}
 	}
 
-	// Returns the gain that brings the signal to the given input level plus the extra gain in dB.
-	// Lowers the gain where the peak would clip. Returns 0 for a silent signal.
-	inline double LoudnessMatchGain(const std::vector<double>& signal, double inputLevel, double gainDb) {
+	// Returns the gain that brings the signal to the input level plus extra gain in dB.
+	// Returns 0 for a silent signal.
+	inline double LoudnessMatchGain(const std::vector<double>& signal, double inputLevel, double gainDecibels) {
 		const double outputLevel = RootMeanSquare(signal);
 
 		if (outputLevel <= 0.0) {
 			return 0.0;
 		}
 
-		double gain = inputLevel / outputLevel * DecibelsToGain(gainDb);
+		double gain = inputLevel / outputLevel * DecibelsToGain(gainDecibels);
 		const double peak = Peak(signal) * gain;
 
+		// If the signal would clip, gain is lowered to the peak limit.
 		if (peak > kPeakLimit) {
 			gain *= kPeakLimit / peak;
 		}

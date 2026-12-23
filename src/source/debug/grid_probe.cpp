@@ -27,7 +27,7 @@ namespace sea::debug {
 		constexpr float kPositionTolerance = 1.0f;  // Game units
 		constexpr float kRotationTolerance = 0.01f;  // Radians
 		constexpr float kQuarterTurn = 1.5707963f;
-		constexpr std::size_t kTopKitCount = 8;
+		constexpr std::size_t kNumberOfTopKits = 8;
 
 		const char* const kKitPrefixes[] = {"architecture\\", "dungeons\\"};
 		const char* const kMeshesPrefix = "meshes\\";
@@ -105,24 +105,24 @@ namespace sea::debug {
 		}
 
 		// Logs kits with the most pieces.
-		void LogKits(const std::map<std::string, std::size_t>& kitCounts) {
-			std::vector<std::pair<std::string, std::size_t>> kits(kitCounts.begin(), kitCounts.end());
+		void LogKits(const std::map<std::string, std::size_t>& piecesPerKit) {
+			std::vector<std::pair<std::string, std::size_t>> kits(piecesPerKit.begin(), piecesPerKit.end());
 
 			std::sort(kits.begin(), kits.end(), [](const auto& left, const auto& right) {
 				return left.second > right.second;
 			});
 
-			if (kits.size() > kTopKitCount) {
-				kits.resize(kTopKitCount);
+			if (kits.size() > kNumberOfTopKits) {
+				kits.resize(kNumberOfTopKits);
 			}
 
-			for (const auto& [kit, count] : kits) {
-				SEA_LOG("[Grid]   Kit %-32s %zu pieces", kit.c_str(), count);
+			for (const auto& [kit, numberOfPieces] : kits) {
+				SEA_LOG("[Grid]   Kit %-32s %zu pieces", kit.c_str(), numberOfPieces);
 			}
 		}
 
-		// Logs alignment and rotation of static kit pieces in a cell. Also logs which kits they belong to.
-		// Returns false if the cell has no references yet (not loaded).
+		// Logs grid alignment and kits of static architecture in a cell.
+		// Returns false if the cell is not loaded yet.
 		bool AnalyzeCell(void* cell) {
 			const std::vector<void*> references = engine::GetCellReferences(cell);
 
@@ -131,8 +131,8 @@ namespace sea::debug {
 			}
 
 			std::vector<void*> kitPieces;
-			std::map<std::string, std::size_t> kitCounts;
-			std::size_t staticCount = 0;
+			std::map<std::string, std::size_t> piecesPerKit;
+			std::size_t numberOfStatics = 0;
 
 			for (void* reference : references) {
 				void* baseForm = engine::GetBaseForm(reference);
@@ -141,7 +141,7 @@ namespace sea::debug {
 					continue;
 				}
 
-				++staticCount;
+				++numberOfStatics;
 
 				const char* modelPath = engine::GetModelPath(baseForm);
 
@@ -150,7 +150,7 @@ namespace sea::debug {
 				}
 
 				kitPieces.push_back(reference);
-				++kitCounts[KitName(modelPath)];
+				++piecesPerKit[KitName(modelPath)];
 			}
 
 			const char* fullName = Field<const char*>(cell, engine::kCell_FullNameData);
@@ -159,8 +159,7 @@ namespace sea::debug {
 				fullName = "";
 			}
 
-			SEA_LOG("[Grid] Cell %08X '%s' \"%s\": %zu references, %zu STAT, %zu kit pieces", engine::GetFormID(cell),
-				engine::GetEditorID(cell), fullName, references.size(), staticCount, kitPieces.size());
+			SEA_LOG("[Grid] Cell %08X '%s' \"%s\": %zu references, %zu STAT, %zu kit pieces", engine::GetFormId(cell), engine::GetEditorId(cell), fullName, references.size(), numberOfStatics, kitPieces.size());
 
 			if (kitPieces.empty()) {
 				return true;
@@ -184,8 +183,7 @@ namespace sea::debug {
 					}
 				}
 
-				SEA_LOG("[Grid]   Grid %3.0f: %5.1f%% aligned in X/Y, %5.1f%% in X/Y/Z", gridSize,
-					Percent(alignedXY, kitPieces.size()), Percent(alignedXYZ, kitPieces.size()));
+				SEA_LOG("[Grid]   Grid %3.0f: %5.1f%% aligned in X/Y, %5.1f%% in X/Y/Z", gridSize, Percent(alignedXY, kitPieces.size()), Percent(alignedXYZ, kitPieces.size()));
 			}
 
 			std::size_t quarterTurns = 0;
@@ -200,17 +198,16 @@ namespace sea::debug {
 
 			SEA_LOG("[Grid]   Rotation: %5.1f%% in steps of 90 degrees", Percent(quarterTurns, kitPieces.size()));
 
-			LogKits(kitCounts);
+			LogKits(piecesPerKit);
 
 			return true;
 		}
 
 	}
 
-	// Logs how static architecture (kit pieces) of an interior cell aligns to grids of 32 to 512 units.
-	// Also logs which kits the cell uses. Runs once per cell on first entry.
+	// Logs grid alignment of static architecture once per interior cell.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void PollGridProbe() {
 		if (!config::Get().debug.probeGrid) {
 			return;

@@ -14,8 +14,7 @@ namespace sea::audio {
 
 	}
 
-	// Checks if given address holds a DirectSound object. Its vtable must lie in `dsound.dll`.
-	// Returns true for DirectSound and DSOAL objects. Safe for invalid addresses.
+	// Checks if the given address holds a DirectSound object.
 	bool IsDSoundObject(std::uint32_t address) {
 		if (address == 0) {
 			return false;
@@ -27,11 +26,12 @@ namespace sea::audio {
 			return false;
 		}
 
+		// DSOAL replaces `dsound.dll`, so DSOAL objects pass as well.
 		return DSoundRange().Contains(vtable);
 	}
 
-	// Checks if given object implements given interface. Releases the queried interface again.
-	bool Supports(IUnknown* object, REFIID iid) {
+	// Checks if the given object supports the given interface.
+	bool SupportsInterface(IUnknown* object, REFIID iid) {
 		IUnknown* result = nullptr;
 
 		if (FAILED(object->QueryInterface(iid, reinterpret_cast<void**>(&result))) || !result) {
@@ -43,12 +43,13 @@ namespace sea::audio {
 		return true;
 	}
 
-	// Checks if DSOAL replaces DirectSound by looking for its OpenAL driver `dsoal-aldrv.dll`.
+	// Checks if DSOAL replaces DirectSound.
 	bool IsDSOALLoaded() {
+		// `dsoal-aldrv.dll` is the OpenAL driver of DSOAL.
 		return GetModuleHandleA("dsoal-aldrv.dll") != nullptr;
 	}
 
-	// Returns start of the `dsound.dll` address range or 0 if not loaded.
+	// Returns the start of the `dsound.dll` address range, or 0 if not loaded.
 	std::uintptr_t DSoundBegin() {
 		return DSoundRange().begin;
 	}

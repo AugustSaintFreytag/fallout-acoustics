@@ -13,8 +13,7 @@ namespace sea::threads {
 
 	}
 
-	// Stores the calling thread as the main thread. 
-	// Called from `NVSEPlugin_Load` and on each main loop message.
+	// Stores the calling thread as the main thread.
 	//
 	// Thread: Main
 	void RememberMainThread() {
@@ -26,16 +25,14 @@ namespace sea::threads {
 		return GetCurrentThreadId() == g_mainThreadId.load(std::memory_order_relaxed);
 	}
 
-	// Stores the calling thread as the audio thread. 
-	// Called from `BSWin32GameSound::Play`, which always runs there.
+	// Stores the calling thread as the audio thread.
 	//
 	// Thread: Audio
 	void RememberAudioThread() {
 		g_audioThreadId.store(GetCurrentThreadId(), std::memory_order_relaxed);
 	}
 
-	// Checks if the calling thread is the audio thread. 
-	// Evaluates to `false` until first sound plays.
+	// Checks if the calling thread is the audio thread. Returns false until the first sound plays.
 	//
 	// Thread: Any
 	bool IsAudioThread() {

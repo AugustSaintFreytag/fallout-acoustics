@@ -25,23 +25,22 @@ namespace sea::occlusion {
 
 		constexpr std::size_t kMaxTrackedSounds = 1024;
 
-		// Engine apparently plays voices from 200 units above actor feet which clips into ceilings in interiors.
-		// Define alternative voice height from actor feet level to play from instead.
+		// Height above actor feet where voices are probed.
 		constexpr float kVoiceHeight = 110;
 
-		// A set is made when the value moved at least this far and the last set is at least this old.
-		// A set is also made when the value reached its target. This limits EAX commits during a ramp.
-		constexpr LONG kMinStepMb = 50;
+		// Minimum change of occlusion for a new set.
+		constexpr LONG kMinStepMillibels = 50;
 
-		constexpr double kMinSetIntervalMs = 8.0;
+		// Minimum time between two occlusion sets.
+		constexpr double kMinSetIntervalMilliseconds = 8.0;
 
-		// The engine plays voices this far above the speaker's feet, well above the head.
+		// Height above actor feet where the engine plays voices.
 		// Reference at `0xADECF3` (audio manager follow update) and `0x8A2933` (`Actor::VoiceSoundFunction`).
 		constexpr float kEngineVoiceHeight = 200.0f;  // Game units
 
 		struct SoundState {
-			float currentMb = 0.0f;
-			LONG appliedMb = 0;
+			float currentMillibels = 0.0f;
+			LONG appliedMillibels = 0;
 			bool applied = false;
 			bool hasTarget = false;  // False until the main thread's first result
 			std::int64_t lastStepTime = 0;
@@ -51,8 +50,8 @@ namespace sea::occlusion {
 		// Thread: Audio
 		std::unordered_map<std::uint32_t, SoundState> g_states;
 
-		// Sets EAX occlusion on a sound's buffer with the ratios from settings. Returns true on success.
-		bool SetOcclusion(void* sound, LONG occlusionMb) {
+		// Sets EAX occlusion on the buffer of a sound. Returns true on success.
+		bool SetOcclusion(void* sound, LONG occlusionMillibels) {
 			const std::uint32_t buffer = Field<std::uint32_t>(sound, engine::kWin32Sound_Buffer);
 
 			if (!audio::IsDSoundObject(buffer)) {
@@ -60,27 +59,23 @@ namespace sea::occlusion {
 			}
 
 			IKsPropertySet* propertySet = nullptr;
-			const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet,
-				reinterpret_cast<void**>(&propertySet));
+			const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet, reinterpret_cast<void**>(&propertySet));
 
 			if (FAILED(result) || !propertySet) {
 				return false;
 			}
 
 			const config::OcclusionSettings& settings = config::Get().occlusion;
-			const eax::OcclusionProperties occlusion{occlusionMb, settings.lfRatio, settings.roomRatio,
-				eax::kDefaultOcclusionDirectRatio};
+			const eax::OcclusionProperties occlusion{occlusionMillibels, settings.lfRatio, settings.roomRatio, eax::kDefaultOcclusionDirectRatio};
 
-			const bool applied = eax::SetProperty(propertySet, eax::kSource, eax::kSource_OcclusionParameters, &occlusion,
-				sizeof(occlusion), "occlusion");
+			const bool applied = eax::SetProperty(propertySet, eax::kSource, eax::kSource_OcclusionParameters, &occlusion, sizeof(occlusion), "occlusion");
 
 			propertySet->Release();
 
 			return applied;
 		}
 
-		// Returns the share of the remaining distance to the target to cover in the given elapsed seconds.
-		// Attack is more occlusion, release is less. Every change reaches 95% within the configured time.
+		// Returns the share of the remaining distance to the target to cover in the elapsed time.
 		float SmoothingFactor(bool attack, float elapsedSeconds) {
 			const config::OcclusionSettings& settings = config::Get().occlusion;
 			float seconds = settings.releaseTime;
@@ -99,40 +94,39 @@ namespace sea::occlusion {
 			return 1.0f - std::exp(-elapsedSeconds / timeConstant);
 		}
 
-		// Reads the target of a sound. Target is 0 while bypassed and the last known target otherwise.
-		// Returns false if the main thread has no target for it yet.
-		bool ReadTarget(std::uint32_t soundId, LONG& targetMb) {
+		// Reads the occlusion target of a sound, or 0 while bypassed.
+		// Returns false if the sound has no target yet.
+		bool ReadTarget(std::uint32_t soundId, LONG& targetMillibels) {
 			std::int32_t registryTarget = 0;
 
 			if (!GetTarget(soundId, registryTarget)) {
 				return false;
 			}
 
-			targetMb = registryTarget;
+			targetMillibels = registryTarget;
 
 			if (IsBypassed()) {
-				targetMb = 0;
+				targetMillibels = 0;
 			}
 
 			return true;
 		}
 
-		// Returns the position at which occlusion is probed for the given sound.
-		// Voices are probed at voice height above the speaker's feet instead of the engine's emitter height.
+		// Returns the position where occlusion is probed for the given sound.
 		Vector3 ProbePosition(void* sound) {
 			Vector3 position = Field<Vector3>(sound, engine::kWin32Sound_EmitterPosition);
 			const std::uint32_t typeFlags = Field<std::uint32_t>(sound, engine::kSound_TypeFlags);
 
 			if (typeFlags & engine::kSound_Voice) {
+				// The engine plays voices well above the head, where probes would clip into ceilings in interiors.
 				position.z += kVoiceHeight - kEngineVoiceHeight;
 			}
 
 			return position;
 		}
 
-		// Publishes a sound, moves its occlusion one step toward the target and sets it on the buffer if needed.
-		// On play the value is always set. A reused buffer may still hold an old value.
-		void Step(void* sound, bool isPlay) {
+		// Publishes a sound and moves the occlusion one step toward the target.
+		void StepOcclusion(void* sound, bool isPlay) {
 			const std::uint32_t soundId = Field<std::uint32_t>(sound, engine::kSound_ID);
 			const Vector3 position = ProbePosition(sound);
 			const char* path = &Field<char>(sound, engine::kSound_FilePath);
@@ -140,7 +134,7 @@ namespace sea::occlusion {
 
 			PublishSound(soundId, position, maxDistance, path);
 
-			// States of ended sounds stay in the table. Clear it when full.
+			// States of ended sounds stay in the table, so the table is cleared when full.
 			if (g_states.size() >= kMaxTrackedSounds) {
 				g_states.clear();
 			}
@@ -148,54 +142,55 @@ namespace sea::occlusion {
 			SoundState& state = g_states[soundId];
 			const std::int64_t now = timing::Now();
 
-			LONG targetMb = 0;
-			const bool knownTarget = ReadTarget(soundId, targetMb);
+			LONG targetMillibels = 0;
+			const bool knownTarget = ReadTarget(soundId, targetMillibels);
 
 			if (knownTarget && !state.hasTarget) {
 				// The first result applies at once. A ramp from 0 would let the first part of the sound through.
 				state.hasTarget = true;
-				state.currentMb = static_cast<float>(targetMb);
+				state.currentMillibels = static_cast<float>(targetMillibels);
 			} else if (knownTarget && state.lastStepTime != 0) {
 				const float seconds = static_cast<float>(timing::TicksToMilliseconds(static_cast<double>(now - state.lastStepTime)) / 1000.0);
-				const bool attack = targetMb < state.currentMb;
-				const float difference = static_cast<float>(targetMb) - state.currentMb;
+				const bool attack = targetMillibels < state.currentMillibels;
+				const float difference = static_cast<float>(targetMillibels) - state.currentMillibels;
 
-				state.currentMb += difference * SmoothingFactor(attack, seconds);
+				state.currentMillibels += difference * SmoothingFactor(attack, seconds);
 			}
 
 			state.lastStepTime = now;
 
-			const LONG desiredMb = std::lround(state.currentMb);
+			const LONG desiredMillibels = std::lround(state.currentMillibels);
 
-			if (!isPlay && state.applied && desiredMb == state.appliedMb) {
+			// If sound starts to play, occlusion is always set, as a reused buffer can hold an old value.
+			if (!isPlay && state.applied && desiredMillibels == state.appliedMillibels) {
 				return;
 			}
 
-			const bool reachedTarget = desiredMb == targetMb;
-			const double msSinceSet = timing::TicksToMilliseconds(static_cast<double>(now - state.lastSetTime));
-			const bool bigEnough = std::labs(desiredMb - state.appliedMb) >= kMinStepMb && msSinceSet >= kMinSetIntervalMs;
+			const bool reachedTarget = desiredMillibels == targetMillibels;
+			const double millisecondsSinceSet = timing::TicksToMilliseconds(static_cast<double>(now - state.lastSetTime));
+			// Small steps are held back to limit EAX commits during a ramp.
+			const bool bigEnough = std::labs(desiredMillibels - state.appliedMillibels) >= kMinStepMillibels && millisecondsSinceSet >= kMinSetIntervalMilliseconds;
 
 			if (!isPlay && state.applied && !reachedTarget && !bigEnough) {
 				return;
 			}
 
-			if (SetOcclusion(sound, desiredMb)) {
+			if (SetOcclusion(sound, desiredMillibels)) {
 				state.applied = true;
-				state.appliedMb = desiredMb;
+				state.appliedMillibels = desiredMillibels;
 				state.lastSetTime = now;
 			}
 		}
 
 	}
 
-	// Checks if the given sound reference has a 3D position.
-	// Exception: Script sounds may have a 3D flag on a 2D buffer but will not have a position.
+	// Checks if the given sound has a 3D position.
 	bool HasPosition(void* sound) {
+		// Script sounds may have a 3D flag on a 2D buffer but no position.
 		return Field<std::uint32_t>(sound, engine::kWin32Sound_Buffer3D) != 0;
 	}
 
-	// Publishes a new 3D sound and sets its current occlusion. Sets 0 too. A reused buffer can hold an old value.
-	// Called from `BSWin32GameSound::Play` after reverb routing and before the original `Play`.
+	// Publishes a new 3D sound and sets the current occlusion.
 	//
 	// Thread: Audio
 	void OnSoundPlay(void* sound) {
@@ -203,11 +198,10 @@ namespace sea::occlusion {
 			return;
 		}
 
-		Step(sound, true);
+		StepOcclusion(sound, true);
 	}
 
-	// Publishes the position of a 3D sound, ramps its occlusion toward the target and sets EAX when it changed enough.
-	// Called from `BSWin32GameSound::Update` about every 2 ms per sound. Does nothing on other threads.
+	// Updates position and occlusion of a playing 3D sound.
 	//
 	// Thread: Audio
 	void OnSoundUpdate(void* sound) {
@@ -215,7 +209,7 @@ namespace sea::occlusion {
 			return;
 		}
 
-		Step(sound, false);
+		StepOcclusion(sound, false);
 	}
 
 }

@@ -35,12 +35,12 @@ namespace sea::debug {
 		std::atomic<std::uint32_t> g_generation{1};
 
 		// Thread: Audio
-		std::unordered_map<std::uint32_t, AppliedState> g_applied;  // Sound ID -> last applied state
+		std::unordered_map<std::uint32_t, AppliedState> g_applied;  // Sound id -> last applied state
 		int g_bufferChangesLogged = 0;
 		std::uint32_t g_readbackGeneration = 0;
 		int g_readbacksLeft = 0;
 
-		// Returns test value in mB or 0 while toggled off.
+		// Returns the test occlusion in mB, or 0 while toggled off.
 		LONG CurrentLevel() {
 			if (!g_active.load(std::memory_order_relaxed)) {
 				return 0;
@@ -49,15 +49,16 @@ namespace sea::debug {
 			return static_cast<LONG>(config::Get().debug.testOcclusion);
 		}
 
-		// Checks if a test value is set and live occlusion is off. Live occlusion replaces test values.
+		// Checks if test occlusion is enabled.
 		bool IsEnabled() {
 			const config::Settings& settings = config::Get();
 
+			// Live occlusion replaces test occlusion.
 			return settings.debug.testOcclusion != 0 && !settings.occlusion.enabled;
 		}
 
 		// Logs occlusion and active slots that OpenAL Soft holds for a sound.
-		void ReadBack(IKsPropertySet* propertySet, std::uint32_t soundId) {
+		void ReadBackTestOcclusion(IKsPropertySet* propertySet, std::uint32_t soundId) {
 			eax::OcclusionProperties occlusion{};
 			eax::ActiveFXSlots slots{};
 
@@ -76,13 +77,11 @@ namespace sea::debug {
 				slotNote = "slot 0 NOT active, direct path not occluded";
 			}
 
-			SEA_LOG("[OcclusionTest] Readback ID=%u: Occlusion %ld mB, LF %.2f, Room %.2f, Direct %.2f (%s)", soundId,
-				occlusion.occlusion, occlusion.occlusionLFRatio, occlusion.occlusionRoomRatio,
-				occlusion.occlusionDirectRatio, slotNote);
+			SEA_LOG("[OcclusionTest] Readback ID=%u: Occlusion %ld mB, LF %.2f, Room %.2f, Direct %.2f (%s)", soundId, occlusion.occlusion, occlusion.occlusionLFRatio, occlusion.occlusionRoomRatio, occlusion.occlusionDirectRatio, slotNote);
 		}
 
-		// Sets current test value on a sound's buffer and remembers it. Reads back the first sets after each toggle.
-		void Apply(void* sound, std::uint32_t generation) {
+		// Sets the current test occlusion on a sound.
+		void ApplyTestOcclusion(void* sound, std::uint32_t generation) {
 			const std::uint32_t soundId = Field<std::uint32_t>(sound, engine::kSound_ID);
 			const std::uint32_t buffer = Field<std::uint32_t>(sound, engine::kWin32Sound_Buffer);
 
@@ -91,18 +90,15 @@ namespace sea::debug {
 			}
 
 			IKsPropertySet* propertySet = nullptr;
-			const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet,
-				reinterpret_cast<void**>(&propertySet));
+			const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet, reinterpret_cast<void**>(&propertySet));
 
 			if (FAILED(result) || !propertySet) {
 				return;
 			}
 
-			const eax::OcclusionProperties occlusion{CurrentLevel(), eax::kDefaultOcclusionLFRatio,
-				eax::kDefaultOcclusionRoomRatio, eax::kDefaultOcclusionDirectRatio};
+			const eax::OcclusionProperties occlusion{CurrentLevel(), eax::kDefaultOcclusionLFRatio, eax::kDefaultOcclusionRoomRatio, eax::kDefaultOcclusionDirectRatio};
 
-			const bool applied = eax::SetProperty(propertySet, eax::kSource, eax::kSource_OcclusionParameters, &occlusion,
-				sizeof(occlusion), "test occlusion");
+			const bool applied = eax::SetProperty(propertySet, eax::kSource, eax::kSource_OcclusionParameters, &occlusion, sizeof(occlusion), "test occlusion");
 
 			if (applied) {
 				if (g_applied.size() >= kMaxTrackedSounds) {
@@ -118,22 +114,22 @@ namespace sea::debug {
 
 				if (g_readbacksLeft > 0) {
 					--g_readbacksLeft;
-					ReadBack(propertySet, soundId);
+					ReadBackTestOcclusion(propertySet, soundId);
 				}
 			}
 
 			propertySet->Release();
 		}
 
-		// Checks if the given sound reference has a 3D position.
-		// Exception: Script sounds may have a 3D flag on a 2D buffer but will not have a position.
+		// Checks if the given sound has a 3D position.
 		bool Is3D(void* sound) {
+			// Script sounds may have a 3D flag on a 2D buffer but no position.
 			return Field<std::uint32_t>(sound, engine::kWin32Sound_Buffer3D) != 0;
 		}
 
 	}
 
-	// Toggles the test occlusion (`[Debug] iTestOcclusion`). Returns true if it is on after the toggle.
+	// Toggles test occlusion. Returns true if active after the toggle.
 	//
 	// Thread: Main
 	bool ToggleTestOcclusion() {
@@ -150,8 +146,7 @@ namespace sea::debug {
 		return active;
 	}
 
-	// Sets test occlusion on a 3D sound. Does nothing while `[Occlusion] bEnabled` is on.
-	// Called from `BSWin32GameSound::Play` after reverb routing.
+	// Applies test occlusion to a new 3D sound.
 	//
 	// Thread: Audio
 	void ApplyTestOcclusionOnPlay(void* sound) {
@@ -163,15 +158,13 @@ namespace sea::debug {
 
 		if (!audio::IsDSoundObject(buffer) && g_bufferChangesLogged < kMaxBufferChangeLogs) {
 			++g_bufferChangesLogged;
-			SEA_LOG("[OcclusionTest] ID=%u has no buffer at Play (%08X). Path=\"%.160s\"",
-				Field<std::uint32_t>(sound, engine::kSound_ID), buffer, &Field<char>(sound, engine::kSound_FilePath));
+			SEA_LOG("[OcclusionTest] ID=%u has no buffer at Play (%08X). Path=\"%.160s\"", Field<std::uint32_t>(sound, engine::kSound_ID), buffer, &Field<char>(sound, engine::kSound_FilePath));
 		}
 
-		Apply(sound, g_generation.load(std::memory_order_relaxed));
+		ApplyTestOcclusion(sound, g_generation.load(std::memory_order_relaxed));
 	}
 
-	// Sets current test value on a playing 3D sound after a toggle or buffer change.
-	// Called from `BSWin32GameSound::Update`. Does nothing on other threads.
+	// Applies test occlusion to a playing 3D sound after a toggle or buffer change.
 	//
 	// Thread: Audio
 	void ApplyTestOcclusionOnUpdate(void* sound) {
@@ -191,11 +184,10 @@ namespace sea::debug {
 		// Engine can give a sound a new buffer after `Play`. Value on the old buffer is lost.
 		if (applied != g_applied.end() && applied->second.buffer != buffer && g_bufferChangesLogged < kMaxBufferChangeLogs) {
 			++g_bufferChangesLogged;
-			SEA_LOG("[OcclusionTest] ID=%u has a new buffer after Play: %08X -> %08X. Path=\"%.160s\"", soundId,
-				applied->second.buffer, buffer, &Field<char>(sound, engine::kSound_FilePath));
+			SEA_LOG("[OcclusionTest] ID=%u has a new buffer after Play: %08X -> %08X. Path=\"%.160s\"", soundId, applied->second.buffer, buffer, &Field<char>(sound, engine::kSound_FilePath));
 		}
 
-		Apply(sound, generation);
+		ApplyTestOcclusion(sound, generation);
 	}
 
 }

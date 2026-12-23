@@ -27,6 +27,7 @@ namespace sea::reverb {
 		std::atomic<bool> g_listenerInExterior{false};
 
 		// Camera position. Game units.
+		//
 		// Thread: Main (Write)
 		// Thread: Audio (Read)
 		Lockable<Vector3> g_listenerPosition;
@@ -49,11 +50,9 @@ namespace sea::reverb {
 
 	}
 
-	// Evaluates the player's current environment and publishes it with the cell kind and the camera position.
-	// Uses the engine's current acoustic space or the cell's space.
-	// If none is defined, use fallbacks.
+	// Updates environment and position of the listener.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void UpdateListenerEnvironment() {
 		void* player = engine::GetPlayer();
 		void* cell = engine::GetParentCell(player);
@@ -69,6 +68,7 @@ namespace sea::reverb {
 		void* space = mem::Global<void*>(engine::kCurrentAcousticSpace);
 		const char* source = "current ASPC";
 
+		// If engine has no current acoustic space, acoustic space of the cell is used.
 		if (!space) {
 			space = engine::GetCellAcousticSpace(cell);
 			source = "cell ASPC";
@@ -81,7 +81,7 @@ namespace sea::reverb {
 		}
 
 		// If no space or space with type `None`, use fallback for cell kind.
-		if (environment == 0 || environment > kEnvironmentCount) {
+		if (environment == 0 || environment > kNumberOfEnvironments) {
 			const config::SpatializationSettings& settings = config::Get().spatialization;
 
 			if (isInterior) {
@@ -103,28 +103,27 @@ namespace sea::reverb {
 		g_lastLoggedSpace = space;
 
 		if (space) {
-			SEA_LOG("[Reverb] Listener Environment: %s (%s %s)", engine::EnvironmentTypeName(environment), source,
-				engine::GetEditorID(space));
+			SEA_LOG("[Reverb] Listener Environment: %s (%s %s)", engine::EnvironmentTypeName(environment), source, engine::GetEditorId(space));
 		} else {
 			SEA_LOG("[Reverb] Listener Environment: %s (%s)", engine::EnvironmentTypeName(environment), source);
 		}
 	}
 
-	// Returns the environment (ANAM) from the last update, 0 = unknown.
+	// Returns the environment of the listener, or 0 if unknown.
 	//
 	// Thread: Any
 	std::uint32_t GetListenerEnvironment() {
 		return g_listenerEnvironment.load(std::memory_order_relaxed);
 	}
 
-	// Checks if the player was in an exterior cell at the last update.
+	// Checks if the listener is in an exterior cell.
 	//
 	// Thread: Any
 	bool IsListenerInExterior() {
 		return g_listenerInExterior.load(std::memory_order_relaxed);
 	}
 
-	// Returns the camera position from the last update. Game units.
+	// Returns the position of the listener in game units.
 	//
 	// Thread: Any
 	Vector3 GetListenerPosition() {

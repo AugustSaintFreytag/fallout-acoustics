@@ -19,8 +19,9 @@ namespace sea::fixes {
 
 		constexpr int kMaxControllers = 16;
 
-		// Queues volume 0 on the handle before the play message. The engine still plays and frees the sound as usual.
+		// Mutes the sound of the given handle.
 		void Mute(void* handle) {
+			// Volume is queued before the play message, so the engine still plays and frees the sound as usual.
 			reinterpret_cast<SetVolumeFn>(engine::kSoundHandle_SetVolume)(handle, 0.0f);
 		}
 
@@ -33,11 +34,10 @@ namespace sea::fixes {
 				return;
 			}
 
-			SEA_LOG("[OpenClose] Muted the 2D %s sound of %08X '%s'.", kind, engine::GetFormID(reference),
-				engine::GetEditorID(engine::GetBaseForm(reference)));
+			SEA_LOG("[OpenClose] Muted the 2D %s sound of %08X '%s'.", kind, engine::GetFormId(reference), engine::GetEditorId(engine::GetBaseForm(reference)));
 		}
 
-		// Checks if the loaded model of a reference has a `NiControllerManager` (open/close animation sequences).
+		// Checks if a reference has a loaded model with open/close animations.
 		bool HasControllerManager(void* reference) {
 			void* renderState = Field<void*>(reference, engine::kRefr_RenderState);
 
@@ -64,7 +64,7 @@ namespace sea::fixes {
 			return false;
 		}
 
-		// Replaces the `Play` call in `HandleActivate`. Mutes the copy if the player opened the door.
+		// Plays the open/close sound of a door, muted if the player opened the door.
 		bool __fastcall OpenCloseSoundPlay(void* handle, void* actionRef, bool loop, void* door) {
 			if (actionRef && actionRef == engine::GetPlayer()) {
 				Mute(handle);
@@ -74,7 +74,7 @@ namespace sea::fixes {
 			return Play(handle, loop);
 		}
 
-		// Replaces the `Play` call of the container menu. Mutes the copy for containers with an animation.
+		// Plays the open/close sound of a container, muted if the container is animated.
 		bool __fastcall ContainerMenuSoundPlay(void* handle, void* container, bool loop) {
 			void* baseForm = engine::GetBaseForm(container);
 
@@ -86,14 +86,15 @@ namespace sea::fixes {
 			return Play(handle, loop);
 		}
 
-		// Inline assembly calls through these variables. It cannot name a function in a namespace.
+		// Function pointers for inline assembly, as inline assembly cannot name a function in a namespace.
 		bool(__fastcall* g_openCloseSoundPlay)(void* handle, void* actionRef, bool loop, void* door) = &OpenCloseSoundPlay;
 		bool(__fastcall* g_containerMenuSoundPlay)(void* handle, void* container, bool loop) = &ContainerMenuSoundPlay;
 
-		// Replaces `call BSSoundHandle::Play` in BGSOpenCloseForm::HandleActivate. ecx = handle, [esp+4] = loop.
-		// ebp is still the frame of HandleActivate: [ebp+8] = activated door, [ebp+0xC] = action ref.
+		// Hooks the play call for open/close sounds of doors.
 		__declspec(naked) void Hook_OpenCloseSoundPlay() {
 			__asm {
+				// ebp is still the frame of `HandleActivate`.
+				// ecx = handle, [esp+4] = loop, [ebp+8] = activated door, [ebp+0xC] = action reference
 				push dword ptr [ebp + 8]
 				push dword ptr [esp + 8]
 				mov edx, dword ptr [ebp + 0xC]
@@ -102,9 +103,10 @@ namespace sea::fixes {
 			}
 		}
 
-		// Replaces `call BSSoundHandle::Play` in the container menu sound function. [ebp+8] = container ref.
+		// Hooks the play call for open/close sounds of containers.
 		__declspec(naked) void Hook_ContainerMenuSoundPlay() {
 			__asm {
+				// ecx = handle, [esp+4] = loop, [ebp+8] = container reference
 				mov edx, dword ptr [ebp + 8]
 				push dword ptr [esp + 4]
 				call g_containerMenuSoundPlay
@@ -112,11 +114,11 @@ namespace sea::fixes {
 			}
 		}
 
-		// Points a `call BSSoundHandle::Play` at given hook and logs the result.
+		// Redirects a play call to the given hook.
+		// Returns false if the call is not the expected call.
 		bool PatchPlayCall(std::uintptr_t callAddress, void* hook, const char* name) {
 			if (!mem::PatchCall(callAddress, engine::kSoundHandle_Play, hook)) {
-				SEA_LOG("Error: Sound call for '%s' at %08X is not the expected call. Another loaded plugin may have patched the same location.", name,
-					static_cast<unsigned>(callAddress));
+				SEA_LOG("Error: Sound call for '%s' at %08X is not the expected call. Another loaded plugin may have patched the same location.", name, static_cast<unsigned>(callAddress));
 
 				return false;
 			}
@@ -128,26 +130,19 @@ namespace sea::fixes {
 
 	}
 
-	// Mutes the 2D copy of door and container open/close sounds where the object's animation plays a positioned copy.
-	// Patches two `BSSoundHandle::Play` calls if `[Fixes] bFixDoubleOpenCloseSounds` is on.
-	// Returns false if a call site is not the expected call.
+	// Installs hooks to mute duplicate open/close sounds of doors and containers.
+	// Returns false if a hook failed.
 	//
-	// - Doors activated by the player: always. Every non-load door that makes a sound animates.
-	//   Load doors use another path and keep their 2D sound into the loading screen.
-	// - Containers in the container menu: when the container has a `NiControllerManager` (lid animation).
-	//
-	// Background in `docs/10 History.md`, "Open/Close Sound Fix".
-	//
-	// Thread: Main (load time only)
+	// Thread: Main
 	bool InstallOpenCloseSoundFix() {
 		if (!config::Get().fixes.openCloseSounds) {
 			return true;
 		}
 
-		const bool doorPatched = PatchPlayCall(engine::kOpenCloseSoundPlayCall,
-			reinterpret_cast<void*>(&Hook_OpenCloseSoundPlay), "Door open/close");
-		const bool containerPatched = PatchPlayCall(engine::kContainerMenuSoundPlayCall,
-			reinterpret_cast<void*>(&Hook_ContainerMenuSoundPlay), "Container menu");
+		// Every door with a sound animates, except load doors. Load doors take another path and keep the 2D sound.
+		// Background in `docs/10 History.md`, "Open/Close Sound Fix".
+		const bool doorPatched = PatchPlayCall(engine::kOpenCloseSoundPlayCall, reinterpret_cast<void*>(&Hook_OpenCloseSoundPlay), "Door open/close");
+		const bool containerPatched = PatchPlayCall(engine::kContainerMenuSoundPlayCall, reinterpret_cast<void*>(&Hook_ContainerMenuSoundPlay), "Container menu");
 
 		return doorPatched && containerPatched;
 	}

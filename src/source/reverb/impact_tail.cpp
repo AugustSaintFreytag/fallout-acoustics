@@ -38,15 +38,13 @@ namespace sea::reverb {
 			return static_cast<LONG>(std::lround(decibels * 100.0f));
 		}
 
-		// Loads a reverb into FX slot 2 once per session.
-		// Returns false if OpenAL Soft rejected it. The tail then stays off for the session.
+		// Loads a reverb into FX slot 2 once per session. Returns false if the reverb was rejected.
 		bool EnsureReverbLoaded(IKsPropertySet* propertySet) {
 			if (g_slotState != SlotState::Unloaded) {
 				return g_slotState == SlotState::Loaded;
 			}
 
-			if (!eax::SetProperty(propertySet, eax::kFXSlot2, eax::kFXSlot_LoadEffect, &eax::kReverbEffect, sizeof(GUID),
-					"slot 2 load reverb")) {
+			if (!eax::SetProperty(propertySet, eax::kFXSlot2, eax::kFXSlot_LoadEffect, &eax::kReverbEffect, sizeof(GUID), "slot 2 load reverb")) {
 				g_slotState = SlotState::Failed;
 				SEA_LOG("[Tail] FX slot 2 does not accept a reverb. Impact tail is off.");
 
@@ -59,16 +57,14 @@ namespace sea::reverb {
 			return true;
 		}
 
-		// Returns the preset of the given environment, driven harder by the tail settings in `[Impacts]`.
-		// All values are clamped to the EAX ranges.
+		// Returns the tail preset for the given environment, clamped to the EAX ranges.
 		eax::ReverbProperties DeriveTailPreset(std::uint32_t environment) {
 			const config::Settings& settings = config::Get();
 			const config::ImpactSettings& impacts = settings.impacts;
 			eax::ReverbProperties preset = kPresets[environment - 1];
 
 			preset.decayTime = std::clamp(preset.decayTime * impacts.tailDecayFactor, eax::kMinDecayTime, eax::kMaxDecayTime);
-			preset.decayHFRatio = std::clamp(preset.decayHFRatio * impacts.tailHFRatioFactor, eax::kMinDecayHFRatio,
-				eax::kMaxDecayHFRatio);
+			preset.decayHFRatio = std::clamp(preset.decayHFRatio * impacts.tailHFRatioFactor, eax::kMinDecayHFRatio, eax::kMaxDecayHFRatio);
 			preset.environmentDiffusion = std::clamp(preset.environmentDiffusion * impacts.tailDiffusionFactor, 0.0f, 1.0f);
 			preset.reflectionsDelay = std::min(preset.reflectionsDelay + impacts.tailReflectionsDelay, eax::kMaxReflectionsDelay);
 			preset.reverb = std::clamp(preset.reverb + DecibelsToLevel(impacts.tailLateLevel), eax::kMinLevel, eax::kMaxReverb);
@@ -76,7 +72,7 @@ namespace sea::reverb {
 			return preset;
 		}
 
-		// Sets the slot 2 volume to the configured wet level, or to silent while bypassed.
+		// Sets the volume of FX slot 2 to the wet level, or to silent while bypassed.
 		void ApplyTailVolume(IKsPropertySet* propertySet) {
 			LONG volume = eax::DecibelsToMillibels(config::Get().spatialization.wetLevel);
 
@@ -93,8 +89,8 @@ namespace sea::reverb {
 			}
 		}
 
-		// Returns the distance between listener and the given sound. Game units.
-		// Returns 0 for a sound without position, like 1st-person gunfire.
+		// Returns the distance between listener and sound in game units.
+		// Returns 0 for a sound without position.
 		float DistanceToListener(void* gameSound) {
 			if (!occlusion::HasPosition(gameSound)) {
 				return 0.0f;
@@ -112,10 +108,7 @@ namespace sea::reverb {
 
 	}
 
-	// Loads the tail preset for the given environment into FX slot 2 and sets its volume.
-	// Loads the reverb into the slot on first use. Sets the preset only if it differs from the applied one.
-	// A changed setting after a reload counts as a difference.
-	// Does nothing if `[Impacts] bExteriorTail` is off.
+	// Applies the tail preset for the given environment to FX slot 2.
 	//
 	// Thread: Audio
 	void ApplyTailSlot(IKsPropertySet* propertySet, std::uint32_t environment) {
@@ -135,22 +128,16 @@ namespace sea::reverb {
 			return;
 		}
 
-		if (!eax::SetProperty(propertySet, eax::kFXSlot2, eax::kReverb_AllParameters, &preset, sizeof(preset),
-				"slot 2 reverb parameters")) {
+		if (!eax::SetProperty(propertySet, eax::kFXSlot2, eax::kReverb_AllParameters, &preset, sizeof(preset), "slot 2 reverb parameters")) {
 			return;
 		}
 
 		g_appliedPreset = preset;
 
-		SEA_LOG("[Tail] Slot 2 <- %s tail (Decay %.2fs, Reflections Delay %.3fs, Diffusion %.2f, HF Ratio %.2f, "
-				"Late %ld mB)",
-			engine::EnvironmentTypeName(environment), preset.decayTime, preset.reflectionsDelay,
-			preset.environmentDiffusion, preset.decayHFRatio, preset.reverb);
+		SEA_LOG("[Tail] Slot 2 <- %s tail (Decay %.2fs, Reflections Delay %.3fs, Diffusion %.2f, HF Ratio %.2f, Late %ld mB)", engine::EnvironmentTypeName(environment), preset.decayTime, preset.reflectionsDelay, preset.environmentDiffusion, preset.decayHFRatio, preset.reverb);
 	}
 
-	// Returns the send level into the impact tail (FX slot 2) for the given sound, in dB.
-	// Only gunfire and explosions in exteriors get a level, shots and fire loops alike. Others get none.
-	// The level rises from the near to the far send between the near and far distance.
+	// Returns the send level into the impact tail in dB, or none for a sound without a tail.
 	//
 	// Thread: Audio
 	std::optional<float> GetTailSendLevel(void* gameSound) {
@@ -171,6 +158,7 @@ namespace sea::reverb {
 
 		const float distance = DistanceToListener(gameSound);
 		const float range = impacts.tailFarDistance - impacts.tailNearDistance;
+		// Send level rises from near to far send between near and far distance.
 		const float position = std::clamp((distance - impacts.tailNearDistance) / range, 0.0f, 1.0f);
 		const float sendLevel = impacts.tailNearSend + (impacts.tailFarSend - impacts.tailNearSend) * position;
 

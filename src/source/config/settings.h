@@ -7,16 +7,16 @@
 
 namespace sea::config {
 
-	// List file of statics by editor id, next to the main INI.
+	// Name of the config file with lists of statics by editor id.
 	constexpr const char* kStaticsFileName = "SaintsAcousticsStatics.ini";
 
-	// List file of equipment by editor id, next to the main INI.
+	// Name of the config file with lists of equipment by editor id.
 	constexpr const char* kEquipmentFileName = "SaintsAcousticsEquipment.ini";
 
 	// Send level in dB at and below which a sound gets no FX slot.
 	constexpr float kSendOff = -100.0f;
 
-	// Properties for the level of whole sources, dry and reverb alike, and their distance attenuation.
+	// Properties for levels and distance attenuation of sound sources.
 	struct SourceSettings {
 		// Levels in dB, [-100, +10]. 0 = unchanged.
 		float radioLevel = 0.0f;  // Radios placed in the world
@@ -42,7 +42,7 @@ namespace sea::config {
 		float default2D = 0.0f;
 	};
 
-	// Properties for reverb: listener environment, wet level and send levels.
+	// Properties for reverb: listener environment, wet level, and send levels.
 	struct SpatializationSettings {
 		// Toggles all reverb processing.
 		bool enabled = true;
@@ -63,11 +63,16 @@ namespace sea::config {
 	struct OcclusionSettings {
 		bool enabled = false;
 
-		// High-frequency attenuation for each wall layer between listener and sound, and the limit, in dB.
-		// EAX applies a quarter of it to the low frequencies (fLFRatio). The reverb send gets it times fRoomRatio.
+		// High-frequency attenuation of one wall layer between listener and sound, in dB.
 		float wallLevel = 12.0f;
+
+		// Highest attenuation of all wall layers together, in dB.
 		float maxOcclusion = 60.0f;
+
+		// Share of occlusion applied to low frequencies.
 		float lfRatio = 0.25f;
+
+		// Share of occlusion applied to the reverb send.
 		float roomRatio = 1.0f;
 
 		float maxDistance = 4096.0f;  // Game units. Sounds further away are not probed.
@@ -75,19 +80,21 @@ namespace sea::config {
 		int rayBudget = 64;  // Casts per frame
 		float refreshInterval = 0.1f;  // Seconds between probes of the same sound
 
-		// Seconds for any change to reach 95% of its target. Attack = more occlusion, release = less.
+		// Seconds for rising occlusion to reach 95% of the target.
 		float attackTime = 0.06f;
+
+		// Seconds for falling occlusion to reach 95% of the target.
 		float releaseTime = 0.25f;
 
 		int bypassKey = 0;  // DirectInput scan code that turns occlusion off and on, 0 = no key
 	};
 
-	// Properties for loud sounds: removing baked-in reverb from gunshots and the exterior tail for gunfire and explosions.
+	// Properties for loud sounds like gunfire and explosions.
 	struct ImpactSettings {
 		bool deverb = false;
 
 		float keepFraction = 0.5f;  // Of the sound length, (0, 1]
-		float fadeThreshold = 3.0f;  // dB below the peak. Fade starts once the level stays below it.
+		float fadeThreshold = 3.0f;  // dB below the peak. Fade starts once the level stays below.
 		float maxFadeDelay = 0.25f;  // Seconds after the peak
 		float decayRate = 120.0f;  // dB per second
 		float repeatRejectLevel = 6.0f;  // dB below the peak. A later peak at this level counts as another shot.
@@ -106,7 +113,7 @@ namespace sea::config {
 		float tailNearDistance = 1024.0f;  // Game units
 		float tailFarDistance = 8192.0f;  // Game units
 
-		// Lowers the level of the player's gunfire while it keeps firing and raises it again after it stopped.
+		// Toggles the threshold shift, a lower level during continuous gunfire of the player.
 		bool thresholdShift = false;
 		float thresholdShiftAttack = 0.5f;  // Seconds of continuous gunfire to reach full attenuation
 		float thresholdShiftSustain = 0.25f;  // Seconds after gunfire stopped until the decay starts
@@ -133,14 +140,14 @@ namespace sea::config {
 
 	// Properties for debugging.
 	struct DebugSettings {
-		// Key that reloads the INI. DirectInput scan code (DIK_INSERT), 0 = no key
+		// Key that reloads the config. DirectInput scan code (DIK_INSERT), 0 = no key
 		int reloadKey = 0xD2;
 
 		// ANAM to force use in all locations (0 = off).
 		std::uint32_t forceEnvironment = 0;
 
 		// Logs slot and source state from OpenAL Soft for the first n routed sounds.
-		std::uint32_t readbackCount = 0;
+		std::uint32_t numberOfReadbacks = 0;
 
 		// Logs all sounds played by the engine.
 		bool logSoundPlay = true;
@@ -149,10 +156,10 @@ namespace sea::config {
 		bool logSoundEnvironment = true;
 
 		// Scans the first n played sounds for DirectSound COM pointers.
-		std::uint32_t layoutProbeCount = 32;
+		std::uint32_t numberOfLayoutProbes = 32;
 
 		// Sends reverb and source properties of a sound as deferred sets.
-		// The last set of each sound commits all of them at one time.
+		// The last set of each sound commits all deferred sets at one time.
 		// EAX feature. Side effects not verified.
 		bool deferEaxSets = false;
 
@@ -166,7 +173,7 @@ namespace sea::config {
 		// Logs each gunshot buffer once, deverbed or rejected, with the reason for a rejection.
 		bool logGunshots = false;
 
-		// Key used to cast rays from the camera along its view and log hits (0 to disable).
+		// Key used to cast rays from the camera along the view and log hits (0 to disable).
 		int rayProbeKey = 0;
 
 		// Ray layers to test when casting.
@@ -184,7 +191,7 @@ namespace sea::config {
 		// Hotkey to log audio manager state (0 = no key).
 		int audioCutoutKey = 0;
 
-		// Hooks `BSWin32GameSound::Update`. Logs the threads it runs on, intervals and emitter positions.
+		// Hooks `BSWin32GameSound::Update`. Logs calling threads, intervals, and emitter positions.
 		bool probeSoundUpdate = false;
 
 		// Forces occlusion on all 3D sounds, to test which sounds get occlusion at all.
@@ -195,7 +202,7 @@ namespace sea::config {
 		int occlusionTestKey = 0;
 
 		// Logs static architecture grid alignment in interior cells.
-		// The idea is that most Gamebryo interiors are made of chunky statics 
+		// The idea is that most Gamebryo interiors are made of chunky statics
 		// that can make the placement of walls predictable.
 		bool probeGrid = false;
 
@@ -210,7 +217,7 @@ namespace sea::config {
 		bool occlusionBeep = false;
 	};
 
-	// All settings, one member for each INI section in file order.
+	// All settings, one member for each config section in file order.
 	struct Settings {
 		SourceSettings sources;
 		SpatializationSettings spatialization;

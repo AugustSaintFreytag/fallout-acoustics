@@ -26,14 +26,13 @@ namespace sea::occlusion {
 
 	namespace {
 
-		// Sounds this close to the listener or the player are never occluded.
-		// In 3rd person the camera is the listener and the player's own sounds play at the player.
+		// Minimum distance of occluded sounds from listener and player. Game units.
 		constexpr float kMinDistance = 64.0f;
 
 		struct ProbeState {
 			std::int64_t lastProbeTime = 0;  // 0 = never probed
-			std::int32_t targetMb = 0;
-			std::uint32_t emitterFormID = 0;  // Emitter found on the last probe, 0 if none
+			std::int32_t targetMillibels = 0;
+			std::uint32_t emitterFormId = 0;  // Emitter found on the last probe, 0 if none
 		};
 
 		// Thread: Main (Read, Write)
@@ -43,60 +42,58 @@ namespace sea::occlusion {
 		// Thread: Main
 		std::unordered_map<std::uint32_t, ProbeState> g_probeStates;
 
-		// Returns occlusion target in mB for a sum of layer weights. A weight of 1 counts `fWallLevel`.
-		// Limited to `fMaxOcclusion`.
+		// Returns the occlusion target in mB for a sum of layer weights.
 		std::int32_t TargetForWeight(float weight) {
 			const config::OcclusionSettings& settings = config::Get().occlusion;
-			const float levelDb = std::min(settings.wallLevel * weight, settings.maxOcclusion);
+			const float levelDecibels = std::min(settings.wallLevel * weight, settings.maxOcclusion);
 
-			return -static_cast<std::int32_t>(std::lround(levelDb * 100.0f));
+			return -static_cast<std::int32_t>(std::lround(levelDecibels * 100.0f));
 		}
 
-		void LogTarget(const LiveSound& sound, std::int32_t previousMb, std::int32_t targetMb, const ProbeResult& result,
-			float distance) {
-			if (!config::Get().debug.logOcclusion || previousMb == targetMb) {
+		void LogTarget(const LiveSound& sound, std::int32_t previousMillibels, std::int32_t targetMillibels, const ProbeResult& result, float distance) {
+			if (!config::Get().debug.logOcclusion || previousMillibels == targetMillibels) {
 				return;
 			}
 
-			SEA_LOG("[Occlusion] Sound #%u, emitter: %s, occlusion: %s, casts: %d, distance: %.0fu (path: \"%.120s\")",
-				sound.soundId, DescriptionForEmitter(result.emitter).c_str(), DescriptionForOcclusion(result).c_str(),
-				result.casts, distance, GetPath(sound.soundId).c_str());
+			SEA_LOG("[Occlusion] Sound #%u, emitter: %s, occlusion: %s, casts: %d, distance: %.0fu (path: \"%.120s\")", sound.soundId, DescriptionForEmitter(result.emitter).c_str(), DescriptionForOcclusion(result).c_str(), result.casts, distance, GetPath(sound.soundId).c_str());
 		}
 
-		// Checks if a sound is past its max attenuation distance.
-		// Engine might play sounds past their max attenuation distance but can't be heard.
+		// Checks if a sound is past the max attenuation distance.
 		bool IsInaudible(const LiveSound& sound, float distance) {
+			// The engine can still play a sound past the max attenuation distance.
 			return sound.maxDistance > 0.0f && distance > sound.maxDistance;
 		}
 
-		// Checks if a sound needs rays. Sounds too close to listener or player and sounds out of range get no rays.
+		// Checks if a sound is in range for an occlusion probe.
 		bool IsInProbeRange(const LiveSound& sound, const Vector3& listener, const Vector3& player) {
 			const float distance = Distance(listener, sound.position);
 
+			// In 3rd person, the camera is the listener, but sounds of the player play at the player.
 			const bool isTooClose = distance < kMinDistance || Distance(player, sound.position) < kMinDistance;
 			const bool isTooFar = distance > config::Get().occlusion.maxDistance || IsInaudible(sound, distance);
 
 			return !isTooClose && !isTooFar;
 		}
 
-		// Checks if an audible sound is further from the listener than `fMaxDistance`.
+		// Checks if an audible sound is too far from the listener for an occlusion probe.
 		bool IsBeyondProbeDistance(const LiveSound& sound, const Vector3& listener) {
 			const float distance = Distance(listener, sound.position);
 
 			return distance > config::Get().occlusion.maxDistance && !IsInaudible(sound, distance);
 		}
 
-		// Returns the layer weight for sounds beyond `fMaxDistance`.
-		// In interiors these sounds get `fMaxOcclusion`. In exteriors they get one wall layer.
+		// Returns the layer weight for sounds beyond the probe distance.
 		float WeightBeyondProbeDistance() {
+			// If listener is in an exterior, distant sounds get one wall layer.
 			if (reverb::IsListenerInExterior()) {
 				return 1.0f;
 			}
 
+			// In interiors, distant sounds get the max occlusion.
 			return std::numeric_limits<float>::max();
 		}
 
-		// Removes the probe states of sounds that are gone.
+		// Removes probe states of sounds that ended.
 		void PruneStates(const std::vector<LiveSound>& sounds) {
 			std::unordered_set<std::uint32_t> liveIds;
 			liveIds.reserve(sounds.size());
@@ -116,9 +113,9 @@ namespace sea::occlusion {
 
 	}
 
-	// Probes the live 3D sounds under the cast budget and publishes their occlusion targets.
+	// Probes live 3D sounds and updates occlusion targets.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void UpdateOcclusion() {
 		const config::OcclusionSettings& settings = config::Get().occlusion;
 
@@ -135,7 +132,7 @@ namespace sea::occlusion {
 
 		const Vector3 player = engine::GetPosition(engine::GetPlayer());
 		std::vector<LiveSound> sounds = CollectSounds();
-		
+
 		PruneStates(sounds);
 
 		// Never probed first, then the oldest probes.
@@ -147,7 +144,7 @@ namespace sea::occlusion {
 		const double refreshTimeInterval = settings.refreshInterval * 1000.0;
 
 		int rayBudgetRemaining = settings.rayBudget;
-		
+
 		FrameStatistics frame;
 		frame.numberOfLiveSounds = static_cast<int>(sounds.size());
 
@@ -166,7 +163,7 @@ namespace sea::occlusion {
 			}
 
 			const float distance = Distance(listener, sound.position);
-			
+
 			ProbeResult result;
 
 			if (IsInProbeRange(sound, listener, player)) {
@@ -175,11 +172,11 @@ namespace sea::occlusion {
 					break;
 				}
 
-				void* knownEmitter = engine::LookupReference(state.emitterFormID);
+				void* knownEmitter = engine::LookupReference(state.emitterFormId);
 
 				result = ProbeOcclusion(listener, sound.position, knownEmitter);
 				rayBudgetRemaining -= result.casts;
-				state.emitterFormID = engine::GetFormID(result.emitter);
+				state.emitterFormId = engine::GetFormId(result.emitter);
 
 				frame.numberOfProbes += 1;
 				frame.numberOfCasts += result.casts;
@@ -187,23 +184,22 @@ namespace sea::occlusion {
 				result.weight = WeightBeyondProbeDistance();
 			}
 
-			const std::int32_t targetMb = TargetForWeight(result.weight);
-			const std::int32_t previousMb = state.targetMb;
+			const std::int32_t targetMillibels = TargetForWeight(result.weight);
+			const std::int32_t previousMillibels = state.targetMillibels;
 
 			state.lastProbeTime = timeNow;
-			state.targetMb = targetMb;
-			
-			SetTarget(sound.soundId, targetMb);
-			LogTarget(sound, previousMb, targetMb, result, distance);
+			state.targetMillibels = targetMillibels;
 
-			debug::UpdateBeeper(sound.position, targetMb);
+			SetTarget(sound.soundId, targetMillibels);
+			LogTarget(sound, previousMillibels, targetMillibels, result, distance);
+
+			debug::UpdateBeeper(sound.position, targetMillibels);
 		}
 
 		RecordFrame(frame);
 	}
 
-	// Toggles the occlusion bypass. Every sound ramps to 0 while bypassed.
-	// Returns true if occlusion is active after the toggle.
+	// Toggles the occlusion bypass. Returns true if occlusion is active after the toggle.
 	//
 	// Thread: Main
 	bool ToggleBypass() {

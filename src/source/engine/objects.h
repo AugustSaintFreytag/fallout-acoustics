@@ -12,11 +12,11 @@ namespace sea::engine {
 	void* GetParentCell(void* reference);
 	void* GetCellAcousticSpace(void* cell);
 
-	const char* GetEditorID(void* form);
-	void* GetFormByEditorID(const char* editorID);
-	void* LookupReference(std::uint32_t formID);
+	const char* GetEditorId(void* form);
+	void* GetFormByEditorId(const char* editorId);
+	void* LookupReference(std::uint32_t formId);
 
-	std::uint32_t GetFormID(void* form);
+	std::uint32_t GetFormId(void* form);
 	std::uint8_t GetFormType(void* form);
 
 	const char* FormTypeName(std::uint8_t formType);

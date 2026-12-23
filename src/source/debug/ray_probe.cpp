@@ -28,7 +28,7 @@ namespace sea::debug {
 			double maxMicroseconds = 0.0;
 		};
 
-		// Writes reference, base form and model of a hit to given buffer.
+		// Writes reference, base form, and model of a hit to the given buffer.
 		void DescribeHitObject(const engine::RaycastResult& hit, char* buffer, std::size_t size) {
 			if (!hit.reference) {
 				std::snprintf(buffer, size, "no reference (terrain?) Object=%p", hit.object);
@@ -39,14 +39,11 @@ namespace sea::debug {
 			void* baseForm = engine::GetBaseForm(hit.reference);
 			const std::uint8_t baseType = engine::GetFormType(baseForm);
 
-			std::snprintf(buffer, size, "Ref=%08X '%s' Base=%s(%02X) %08X '%s' Model=\"%s\"",
-				engine::GetFormID(hit.reference), engine::GetEditorID(hit.reference), engine::FormTypeName(baseType),
-				baseType, engine::GetFormID(baseForm), engine::GetEditorID(baseForm), engine::GetModelPath(baseForm));
+			std::snprintf(buffer, size, "Ref=%08X '%s' Base=%s(%02X) %08X '%s' Model=\"%s\"", engine::GetFormId(hit.reference), engine::GetEditorId(hit.reference), engine::FormTypeName(baseType), baseType, engine::GetFormId(baseForm), engine::GetEditorId(baseForm), engine::GetModelPath(baseForm));
 		}
 
-		// Casts one ray and adds its time to given stats.
-		engine::RaycastResult TimedCast(const Vector3& from, const Vector3& to, std::uint8_t layer, CastStats& stats,
-			double& microseconds) {
+		// Casts one ray and adds the time to the given stats.
+		engine::RaycastResult TimedCast(const Vector3& from, const Vector3& to, std::uint8_t layer, CastStats& stats, double& microseconds) {
 			const std::int64_t startTime = timing::Now();
 			const engine::RaycastResult hit = engine::CastRay(from, to, layer);
 			microseconds = timing::TicksToMicroseconds(static_cast<double>(timing::Now() - startTime));
@@ -58,10 +55,8 @@ namespace sea::debug {
 			return hit;
 		}
 
-		// Casts between two points and again from just past each hit. Logs each hit.
-		// Distances in the log are from the camera to compare forward and back hits.
-		void CastThrough(const char* direction, const Vector3& camera, const Vector3& from, const Vector3& to,
-			std::uint8_t layer, CastStats& stats) {
+		// Casts a ray between two points and continues past each hit.
+		void CastThrough(const char* direction, const Vector3& camera, const Vector3& from, const Vector3& to, std::uint8_t layer, CastStats& stats) {
 			const Vector3 step = Normalize(to - from) * kStepPastHit;
 			const float totalLength = Distance(from, to);
 			Vector3 start = from;
@@ -79,8 +74,8 @@ namespace sea::debug {
 				char objectText[320];
 				DescribeHitObject(hit, objectText, sizeof(objectText));
 
-				SEA_LOG("[Ray]   %-7s #%d at %7.1f, Layer %u (%s), %.1f us, %s", direction, hitIndex + 1,
-					Distance(camera, hit.point), hit.layer, engine::CollisionLayerName(hit.layer), microseconds, objectText);
+				// Distance from the camera makes forward and back hits comparable.
+				SEA_LOG("[Ray]   %-7s #%d at %7.1f, Layer %u (%s), %.1f us, %s", direction, hitIndex + 1, Distance(camera, hit.point), hit.layer, engine::CollisionLayerName(hit.layer), microseconds, objectText);
 
 				start = hit.point + step;
 
@@ -94,10 +89,7 @@ namespace sea::debug {
 
 	}
 
-	// Casts rays from the camera along its view and logs hits. One pass per layer in `[Debug] sRayProbeLayers`.
-	//
-	// Each pass goes forward to `fRayProbeRange` and back to the camera. It continues past each hit.
-	// Logs distance, layer, reference, base form and model of each hit. Also logs time of each cast.
+	// Casts rays from the camera along the view and logs all hits.
 	//
 	// Thread: Main
 	void RunRayProbe() {
@@ -114,8 +106,7 @@ namespace sea::debug {
 
 		const Vector3 end = camera + forward * settings.rayProbeRange;
 
-		SEA_LOG("[Ray] Probe from (%.1f, %.1f, %.1f), direction (%.3f, %.3f, %.3f), range %.0f", camera.x, camera.y,
-			camera.z, forward.x, forward.y, forward.z, settings.rayProbeRange);
+		SEA_LOG("[Ray] Probe from (%.1f, %.1f, %.1f), direction (%.3f, %.3f, %.3f), range %.0f", camera.x, camera.y, camera.z, forward.x, forward.y, forward.z, settings.rayProbeRange);
 
 		for (const std::uint8_t layer : settings.rayProbeLayers) {
 			SEA_LOG("[Ray] Ray layer %u (%s):", layer, engine::CollisionLayerName(layer));
@@ -124,8 +115,7 @@ namespace sea::debug {
 			CastThrough("Forward", camera, camera, end, layer, stats);
 			CastThrough("Back", camera, end, camera, layer, stats);
 
-			SEA_LOG("[Ray]   %d casts, Avg %.1f us, Max %.1f us", stats.casts,
-				stats.totalMicroseconds / std::max(stats.casts, 1), stats.maxMicroseconds);
+			SEA_LOG("[Ray]   %d casts, Avg %.1f us, Max %.1f us", stats.casts, stats.totalMicroseconds / std::max(stats.casts, 1), stats.maxMicroseconds);
 		}
 
 		engine::ShowNotification("Ray probe: see log");

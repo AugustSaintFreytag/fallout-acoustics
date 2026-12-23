@@ -29,14 +29,19 @@ namespace sea::input {
 			return foregroundProcessId == GetCurrentProcessId();
 		}
 
-		// Converts a DirectInput scan code (DIK_*, as listed on the GECK wiki) to a Windows virtual-key code.
-		// DIK codes above 0x7F are E0-prefixed (extended) keys like Page Up (0xC9) or Insert (0xD2).
+		// Converts a DirectInput scan code to a virtual key code.
 		int ToVirtualKey(int scanCode) {
-			const UINT code = (scanCode & 0x80) ? (0xE000 | (scanCode & 0x7F)) : static_cast<UINT>(scanCode);
+			UINT code = static_cast<UINT>(scanCode);
+
+			// DIK codes above 0x7F are E0-prefixed (extended) keys like Page Up (0xC9) or Insert (0xD2).
+			if (scanCode & 0x80) {
+				code = 0xE000 | (scanCode & 0x7F);
+			}
+
 			return static_cast<int>(MapVirtualKeyW(code, MAPVK_VSC_TO_VK_EX));
 		}
 
-		// Checks if the key (DirectInput scan code) was pressed on this frame.
+		// Checks if the given key was pressed on this frame.
 		bool WasPressed(int scanCode, bool& keyWasPressedInPriorFrame) {
 			const int key = ToVirtualKey(scanCode);
 			const bool keyIsPressed = key != 0 && (GetAsyncKeyState(key) & 0x8000) != 0 && GameHasFocus();
@@ -47,7 +52,7 @@ namespace sea::input {
 			return keyIsPressedInThisFrame;
 		}
 
-		// Toggles the reverb bypass on `[Spatialization] iBypassKey` and shows the new state.
+		// Polls the bypass key and toggles the reverb bypass.
 		void PollBypassKey() {
 			const config::SpatializationSettings& settings = config::Get().spatialization;
 			const int bypassKey = settings.bypassKey;
@@ -69,7 +74,7 @@ namespace sea::input {
 			}
 		}
 
-		// Casts the debug rays on `[Debug] iRayProbeKey`.
+		// Polls the ray probe key and runs the ray probe.
 		void PollRayProbeKey() {
 			const int rayProbeKey = config::Get().debug.rayProbeKey;
 
@@ -82,7 +87,7 @@ namespace sea::input {
 			}
 		}
 
-		// Toggles the test occlusion on `[Debug] iOcclusionTestKey` and shows the new state.
+		// Polls the occlusion test key and toggles the test occlusion.
 		void PollOcclusionTestKey() {
 			const config::DebugSettings& debug = config::Get().debug;
 
@@ -103,7 +108,7 @@ namespace sea::input {
 			}
 		}
 
-		// Toggles the occlusion bypass on `[Occlusion] iBypassKey` and shows the new state.
+		// Polls the occlusion bypass key and toggles the occlusion bypass.
 		void PollOcclusionBypassKey() {
 			const config::OcclusionSettings& settings = config::Get().occlusion;
 
@@ -124,7 +129,7 @@ namespace sea::input {
 			}
 		}
 
-		// Reloads the INI on `[Debug] iReloadKey` and shows a notification.
+		// Polls the reload key and reloads the config.
 		void PollReloadKey() {
 			const int reloadKey = config::Get().debug.reloadKey;
 
@@ -144,9 +149,9 @@ namespace sea::input {
 
 	}
 
-	// Polls the hotkeys and runs the action of each key that went down. Only while the game window has focus.
+	// Polls all hotkeys and runs the actions of pressed keys.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void PollHotkeys() {
 		PollBypassKey();
 		PollOcclusionBypassKey();

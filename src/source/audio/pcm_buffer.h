@@ -23,7 +23,7 @@ namespace sea::audio {
 			return static_cast<std::int16_t*>(audio);
 		}
 
-		std::size_t FrameCount() const {
+		std::size_t GetNumberOfFrames() const {
 			return audioBytes / format.nBlockAlign;
 		}
 	};

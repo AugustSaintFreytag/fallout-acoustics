@@ -36,31 +36,30 @@ namespace sea::effects {
 			.gainLevel = 0.0,
 		};
 
-		// Share of the sound duration the buffer must hold. A shorter buffer is streamed.
+		// Minimum share of the sound duration held by a complete buffer.
 		constexpr double kMinBufferShare = 0.9;
 
 		// Thread: Audio
 		FilteredBuffers g_filteredBuffers;
 		bool g_streamedBufferLogged = false;
 
-		// Checks if the locked buffer holds less than the full sound. Unknown durations count as complete.
+		// Checks if the locked buffer holds less than the full sound.
 		bool IsStreamedBuffer(void* gameSound, const audio::PcmLock& lock) {
-			const std::uint32_t durationMs = Field<std::uint32_t>(gameSound, engine::kSound_Duration);
+			const std::uint32_t durationMilliseconds = Field<std::uint32_t>(gameSound, engine::kSound_Duration);
 
-			if (durationMs == 0) {
+			// If duration is unknown, buffer counts as complete.
+			if (durationMilliseconds == 0) {
 				return false;
 			}
 
-			const double bufferMs = static_cast<double>(lock.FrameCount()) * 1000.0 / lock.format.nSamplesPerSec;
+			const double bufferMilliseconds = static_cast<double>(lock.GetNumberOfFrames()) * 1000.0 / lock.format.nSamplesPerSec;
 
-			return bufferMs < durationMs * kMinBufferShare;
+			return bufferMilliseconds < durationMilliseconds * kMinBufferShare;
 		}
 
 	}
 
-	// Filters the buffer of a holotape line in place, like playback from an old tape.
-	// Called before the original `Play`. Skips buffers that do not hold the full sound.
-	// DSOAL only, like the voice filter.
+	// Filters the buffer of a holotape line like playback from an old tape.
 	//
 	// Thread: Audio
 	void ProcessHolotapeFilter(void* gameSound) {
@@ -80,6 +79,7 @@ namespace sea::effects {
 			return;
 		}
 
+		// If buffer is streamed, filter is skipped, as the filter needs the full sound.
 		if (IsStreamedBuffer(gameSound, lock)) {
 			audio::UnlockPcmBuffer(lock);
 
@@ -100,17 +100,15 @@ namespace sea::effects {
 		}
 
 		const WAVEFORMATEX& format = lock.format;
-		const std::size_t frameCount = lock.FrameCount();
-		const double gainDb = ApplyTapeFilter(lock.Samples(), frameCount, format.nChannels,
-			static_cast<double>(format.nSamplesPerSec), kHolotapePreset);
+		const std::size_t numberOfFrames = lock.GetNumberOfFrames();
+		const double gainDecibels = ApplyTapeFilter(lock.Samples(), numberOfFrames, format.nChannels, static_cast<double>(format.nSamplesPerSec), kHolotapePreset);
 
 		g_filteredBuffers.Remember(bufferAddress, hash::Fnv1a(lock.audio, lock.audioBytes));
 		audio::UnlockPcmBuffer(lock);
 
-		const double durationSeconds = static_cast<double>(frameCount) / format.nSamplesPerSec;
+		const double durationSeconds = static_cast<double>(numberOfFrames) / format.nSamplesPerSec;
 
-		SEA_LOG("[Holotape] Filtered %p: %lu Hz, %u ch, %.2f s, Gain %+.1f dB, Path=\"%.200s\"", gameSound,
-			format.nSamplesPerSec, format.nChannels, durationSeconds, gainDb, path);
+		SEA_LOG("[Holotape] Filtered %p: %lu Hz, %u ch, %.2f s, Gain %+.1f dB, Path=\"%.200s\"", gameSound, format.nSamplesPerSec, format.nChannels, durationSeconds, gainDecibels, path);
 	}
 
 }

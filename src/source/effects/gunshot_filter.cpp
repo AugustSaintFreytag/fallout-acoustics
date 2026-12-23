@@ -25,7 +25,7 @@ namespace sea::effects {
 
 		constexpr std::size_t kMaxHandledContents = 4096;
 
-		// Sounds that are never a single gunshot, whatever their path.
+		// Flags of sounds that are never a single gunshot.
 		constexpr std::uint32_t kExcludedFlags = engine::kSound_Loop | engine::kSound_Voice | engine::kSound_Music |
 			engine::kSound_Radio | engine::kSound_SystemSound;
 
@@ -41,8 +41,7 @@ namespace sea::effects {
 		// Thread: Audio
 		bool g_unsupportedFormatLogged = false;
 
-		// Forgets all handled contents if the given parameters differ from the ones they were handled with.
-		// A sound rejected before a reload then gets another analysis.
+		// Forgets all handled contents if the deverb parameters changed.
 		void ForgetHandledIfChanged(const DeverbParameters& parameters) {
 			auto handledContents = g_handledContents.Lock();
 
@@ -92,9 +91,7 @@ namespace sea::effects {
 			}
 
 			g_unsupportedFormatLogged = true;
-			SEA_LOG("[Gunshot] Format is not supported: Tag=%u Bits=%u Channels=%u. Only 16-bit PCM is deverbed. "
-					"Path=\"%.200s\"",
-				format.wFormatTag, format.wBitsPerSample, format.nChannels, path);
+			SEA_LOG("[Gunshot] Format is not supported: Tag=%u Bits=%u Channels=%u. Only 16-bit PCM is deverbed. Path=\"%.200s\"", format.wFormatTag, format.wBitsPerSample, format.nChannels, path);
 		}
 
 		void LogReport(void* gameSound, const DeverbReport& report, const audio::PcmLock& lock, const char* path) {
@@ -103,11 +100,7 @@ namespace sea::effects {
 
 			switch (report.result) {
 			case DeverbResult::Applied:
-				SEA_LOG("[Gunshot] Deverbed %p: %lu Hz, %u ch, %.0f ms -> %.0f ms, Peak %.1f dBFS at %.0f ms, "
-						"Fade at %.0f ms, Path=\"%.200s\"",
-					gameSound, format.nSamplesPerSec, format.nChannels, FramesToMilliseconds(lock.FrameCount(), format),
-					FramesToMilliseconds(report.endFrame, format), report.peakLevel, peakTime,
-					FramesToMilliseconds(report.fadeStartFrame, format), path);
+				SEA_LOG("[Gunshot] Deverbed %p: %lu Hz, %u ch, %.0f ms -> %.0f ms, Peak %.1f dBFS at %.0f ms, Fade at %.0f ms, Path=\"%.200s\"", gameSound, format.nSamplesPerSec, format.nChannels, FramesToMilliseconds(lock.GetNumberOfFrames(), format), FramesToMilliseconds(report.endFrame, format), report.peakLevel, peakTime, FramesToMilliseconds(report.fadeStartFrame, format), path);
 				break;
 
 			case DeverbResult::Silent:
@@ -115,28 +108,24 @@ namespace sea::effects {
 				break;
 
 			case DeverbResult::LatePeak:
-				SEA_LOG("[Gunshot] Rejected %p: Peak at %.0f ms of %.0f ms is past the keep fraction, Path=\"%.200s\"",
-					gameSound, peakTime, FramesToMilliseconds(lock.FrameCount(), format), path);
+				SEA_LOG("[Gunshot] Rejected %p: Peak at %.0f ms of %.0f ms is past the keep fraction, Path=\"%.200s\"", gameSound, peakTime, FramesToMilliseconds(lock.GetNumberOfFrames(), format), path);
 				break;
 
 			case DeverbResult::RepeatedPeak:
-				SEA_LOG("[Gunshot] Rejected %p: Repeated peak at %.0f ms (%.1f dB, first at %.0f ms), Path=\"%.200s\"",
-					gameSound, FramesToMilliseconds(report.repeatFrame, format), report.repeatLevel, peakTime, path);
+				SEA_LOG("[Gunshot] Rejected %p: Repeated peak at %.0f ms (%.1f dB, first at %.0f ms), Path=\"%.200s\"", gameSound, FramesToMilliseconds(report.repeatFrame, format), report.repeatLevel, peakTime, path);
 				break;
 			}
 		}
 
 	}
 
-	// Removes the baked-in reverb tail of a single gunshot in place, before the original `Play`.
-	// A gunshot is found by its file path. Looping sounds and sounds with more than one shot are left as they are.
-	// Logs each deverbed and rejected buffer once with `[Debug] bLogGunshots`.
-	// DSOAL only: the reverb replaces the removed tail.
+	// Removes the baked-in reverb tail of a single gunshot in place.
 	//
 	// Thread: Audio
 	void ProcessGunshotFilter(void* gameSound, bool loop) {
 		const config::Settings& settings = config::Get();
 
+		// Without DSOAL, there is no reverb to replace the removed tail.
 		if (!settings.impacts.deverb || !settings.spatialization.enabled || reverb::IsBypassed() || !audio::IsDSOALLoaded()) {
 			return;
 		}
@@ -174,8 +163,7 @@ namespace sea::effects {
 			return;
 		}
 
-		const DeverbReport report = ApplyDeverb(lock.Samples(), lock.FrameCount(), lock.format.nChannels,
-			static_cast<double>(lock.format.nSamplesPerSec), parameters);
+		const DeverbReport report = ApplyDeverb(lock.Samples(), lock.GetNumberOfFrames(), lock.format.nChannels, static_cast<double>(lock.format.nSamplesPerSec), parameters);
 
 		if (report.result == DeverbResult::Applied) {
 			// A second deverb would shorten the deverbed sound again, so the new content is remembered.

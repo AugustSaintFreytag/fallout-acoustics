@@ -6,16 +6,16 @@
 
 namespace sea::reverb {
 
-	// Checks if a sound is a radio placed in the world. The Pip-Boy radio plays in 2D without a radius.
+	// Checks if a sound is a radio placed in the world.
 	bool IsWorldRadio(std::uint32_t soundFlags) {
 		using namespace engine;
 
+		// The Pip-Boy radio plays in 2D without a radius.
 		return (soundFlags & kSound_Radio) && (soundFlags & (kSound_3D | kSound_2DRadius));
 	}
 
-	// Picks the send category of a sound from its `SoundFlag` bits.
-	// Holotapes play through the Pip-Boy speaker and follow the Pip-Boy radio.
-	Route Classify(std::uint32_t soundFlags, bool isHolotape) {
+	// Returns the route for a sound.
+	Route ClassifyRoute(std::uint32_t soundFlags, bool isHolotape) {
 		using namespace engine;
 
 		const config::SendLevels& sends = config::Get().spatialization.sends;
@@ -25,6 +25,7 @@ namespace sea::reverb {
 			return {"radio3D", sends.radio3D};
 		}
 
+		// If sound is a holotape, route follows the Pip-Boy radio, as both play through the Pip-Boy speaker.
 		if ((soundFlags & kSound_Radio) || isHolotape) {
 			return {"radio2D", sends.radio2D};
 		}
@@ -70,8 +71,7 @@ namespace sea::reverb {
 		return {"default3D", sends.default3D};
 	}
 
-	// Returns the `[Sources]` level of a sound in dB, for dry and reverb alike. 0 = unchanged.
-	// Ambience is a region sound or a sound in the ambience folder. Region flag on regional insects not verified.
+	// Returns the source level of a sound in dB.
 	float GetSourceLevel(std::uint32_t soundFlags, const char* path) {
 		const config::SourceSettings& sources = config::Get().sources;
 
@@ -83,6 +83,7 @@ namespace sea::reverb {
 			return sources.explosionsLevel;
 		}
 
+		// Region flag on regional insects is not verified.
 		if ((soundFlags & engine::kSound_Region) || engine::IsAmbiencePath(path)) {
 			return sources.ambienceLevel;
 		}

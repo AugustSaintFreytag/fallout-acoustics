@@ -35,28 +35,28 @@ namespace sea::reverb {
 		enum class EaxState {
 			Unknown, Available, Unavailable
 		};
-		
+
 		EaxState g_eaxState = EaxState::Unknown;
 		eax::ReverbProperties g_appliedPreset{};  // Environment 0 = none applied yet
 
 		constexpr std::size_t kMaxLeveledBuffers = 1024;
 
-		// Buffers that got a source level other than 0 dB. Only these need a reset to 0 dB on a later play.
+		// Buffers with a source level other than 0 dB.
 		std::unordered_set<std::uintptr_t> g_leveledBuffers;
 		LONG g_appliedVolume = 1;  // Invalid level, so the first `ApplyVolume` always sets the volume
 
-		// Adds the deferred flag if `[Debug] bDeferEaxSets` is on.
-		// The last set in `ApplySource` is immediate and commits all deferred values.
-		// If a set fails before it, the next sound commits the values instead.
-		ULONG Deferred(ULONG propertyId) {
+		// Returns the property id, with the deferred flag if deferred sets are enabled.
+		ULONG GetDeferredPropertyId(ULONG propertyId) {
 			if (!config::Get().debug.deferEaxSets) {
 				return propertyId;
 			}
 
+			// The last set in `ApplySource` is immediate and commits all deferred values.
+			// If a set fails before, the next sound commits the deferred values instead.
 			return propertyId | eax::kDeferred;
 		}
 
-		// Returns the listener environment, or `[Debug] sForceEnvironment` if set. 0 = unknown.
+		// Returns the forced environment if set, or the listener environment. Returns 0 if unknown.
 		std::uint32_t ResolveEnvironment() {
 			const std::uint32_t forceEnvironment = config::Get().debug.forceEnvironment;
 
@@ -67,8 +67,7 @@ namespace sea::reverb {
 			return GetListenerEnvironment();
 		}
 
-		// Loads the preset of the given environment into FX slot 0, if it differs from the applied one.
-		// Returns true if the reverb parameters changed.
+		// Applies the preset of the given environment to FX slot 0. Returns true if the preset changed.
 		bool ApplyEnvironment(IKsPropertySet* propertySet, std::uint32_t environment) {
 			const config::Settings& settings = config::Get();
 
@@ -82,7 +81,7 @@ namespace sea::reverb {
 				return false;
 			}
 
-			const ULONG propertyId = Deferred(eax::kReverb_AllParameters);
+			const ULONG propertyId = GetDeferredPropertyId(eax::kReverb_AllParameters);
 
 			if (!eax::SetProperty(propertySet, eax::kFXSlot0, propertyId, &preset, sizeof(preset), "reverb parameters")) {
 				return false;
@@ -96,15 +95,12 @@ namespace sea::reverb {
 				forcedSuffix = " [Forced]";
 			}
 
-			SEA_LOG("[Reverb] Slot 0 <- %s%s (Decay %.2fs, Room %ld mB)", engine::EnvironmentTypeName(environment),
-				forcedSuffix, preset.decayTime, preset.room);
+			SEA_LOG("[Reverb] Slot 0 <- %s%s (Decay %.2fs, Room %ld mB)", engine::EnvironmentTypeName(environment), forcedSuffix, preset.decayTime, preset.room);
 
 			return true;
 		}
 
-		// Sets the direct and room level of a sound to its level from `[Sources]`, so dry and reverb change alike.
-		// Skips the sets for 0 dB unless the buffer got another level before. A reused buffer keeps its last level.
-		// The sets are deferred if `[Debug] bDeferEaxSets` is on. The last set in `ApplySource` commits them.
+		// Sets direct and room level of a sound to the source level.
 		void ApplySourceLevel(IKsPropertySet* propertySet, void* gameSound, std::uint32_t soundFlags) {
 			const auto buffer = static_cast<std::uintptr_t>(Field<std::uint32_t>(gameSound, engine::kWin32Sound_Buffer));
 			const float sourceLevel = GetSourceLevel(soundFlags, &Field<char>(gameSound, engine::kSound_FilePath));
@@ -112,14 +108,15 @@ namespace sea::reverb {
 			const bool isShifted = shiftedLevel.has_value();
 			const float level = shiftedLevel.value_or(sourceLevel);
 
+			// If level is 0 dB, only a buffer with another level needs a reset. A reused buffer keeps the last level.
 			if (level == 0.0f && !isShifted && !g_leveledBuffers.contains(buffer)) {
 				return;
 			}
 
 			const LONG millibels = eax::SourceLevelToMillibels(level);
 
-			eax::SetProperty(propertySet, eax::kSource, Deferred(eax::kSource_Direct), &millibels, sizeof(millibels), "direct level");
-			eax::SetProperty(propertySet, eax::kSource, Deferred(eax::kSource_Room), &millibels, sizeof(millibels), "room level");
+			eax::SetProperty(propertySet, eax::kSource, GetDeferredPropertyId(eax::kSource_Direct), &millibels, sizeof(millibels), "direct level");
+			eax::SetProperty(propertySet, eax::kSource, GetDeferredPropertyId(eax::kSource_Room), &millibels, sizeof(millibels), "room level");
 
 			if (level == 0.0f && !isShifted) {
 				g_leveledBuffers.erase(buffer);
@@ -135,8 +132,7 @@ namespace sea::reverb {
 			g_leveledBuffers.insert(buffer);
 		}
 
-		// Sets the primary FX slot volume to the configured wet level or to silent while bypassed. 
-		// Bails if volume is unchanged.
+		// Sets the volume of FX slot 0 to the wet level, or to silent while bypassed.
 		void ApplyVolume(IKsPropertySet* propertySet) {
 			LONG volume = eax::DecibelsToMillibels(config::Get().spatialization.wetLevel);
 
@@ -161,8 +157,8 @@ namespace sea::reverb {
 			}
 		}
 
-		// Sets FX slot 0 to the listener environment and the wet level. Sets the impact tail in FX slot 2 to match.
-		// Returns true if reverb parameters of slot 0 changed.
+		// Applies listener environment, wet level, and impact tail to the FX slots.
+		// Returns true if the preset of slot 0 changed.
 		bool ApplySlot(IKsPropertySet* propertySet) {
 			const std::uint32_t environment = ResolveEnvironment();
 			const bool environmentChanged = ApplyEnvironment(propertySet, environment);
@@ -172,15 +168,12 @@ namespace sea::reverb {
 			return environmentChanged;
 		}
 
-		// Sets the active FX slots of a sound and its send levels. Slot 0 gets the route's send level.
-		// Slot 2 is active only with a tail send level (gunfire and explosions in exteriors).
-		// A sound with its send set to off (muted) and no tail does not get a slot.
-		//
-		// `keepSlot`: the sound can be occluded. OpenAL Soft applies source occlusion to the direct path only while
-		// slot 0 is active, so such a sound keeps slot 0 with a silent send instead of null slots.
+		// Sets active FX slots and send levels of a sound.
 		void ApplySource(IKsPropertySet* propertySet, const Route& route, bool keepSlot, std::optional<float> tailSendLevel) {
 			eax::ActiveFXSlots slots{};
 
+			// If sound has neither send nor tail, no slot is needed. An occluded sound keeps slot 0 with a silent send,
+			// as OpenAL Soft only applies source occlusion to the direct path while slot 0 is active.
 			if (route.sendLevel <= config::kSendOff && !keepSlot && !tailSendLevel) {
 				eax::SetProperty(propertySet, eax::kSource, eax::kSource_ActiveFXSlotID, &slots, sizeof(slots), "active slots (none)");
 
@@ -193,7 +186,7 @@ namespace sea::reverb {
 				slots.slots[1] = eax::kFXSlot2;
 			}
 
-			const ULONG propertyId = Deferred(eax::kSource_ActiveFXSlotID);
+			const ULONG propertyId = GetDeferredPropertyId(eax::kSource_ActiveFXSlotID);
 
 			if (!eax::SetProperty(propertySet, eax::kSource, propertyId, &slots, sizeof(slots), "active slots")) {
 				return;
@@ -215,12 +208,10 @@ namespace sea::reverb {
 			eax::SetProperty(propertySet, eax::kSource, eax::kSource_SendParameters, sends, sizeof(sends), "send levels (tail)");
 		}
 
-		// Checks whether EAX is available by trying a property set on the primary FX slot.
-		// Marks EAX available or unavailable for the session.
-		//
-		// EAX 4 slots 0 and 1 are locked legacy slots (OpenAL Soft: eax4_fx_slot_ensure_unlocked).
-		// Slot 0 always holds a reverb, and LOADEFFECT on it fails.
+		// Probes if EAX is available for the session. Returns true if available.
 		bool ProbeEax(IKsPropertySet* propertySet) {
+			// Slot 0 is a locked legacy slot and always holds a reverb, so only a property like volume can be set.
+			// Reference at "eax4_fx_slot_ensure_unlocked" in OpenAL Soft.
 			const LONG volume = eax::kMinLevel;
 
 			if (!eax::SetProperty(propertySet, eax::kFXSlot0, eax::kFXSlot_Volume, &volume, sizeof(volume), "probe slot 0 volume")) {
@@ -240,9 +231,8 @@ namespace sea::reverb {
 
 	}
 
-	// Toggles the bypass for reverb processed audio in the final mix. Effectively mutes "wet" output.
-	// Returns true if processing is active (not bypassed/not disabled) after the toggle.
-	// 
+	// Toggles the reverb bypass. Returns true if reverb is active after the toggle.
+	//
 	// Thread: Main
 	bool ToggleBypass() {
 		const bool bypass = !g_bypass.load();
@@ -257,17 +247,15 @@ namespace sea::reverb {
 		return !bypass;
 	}
 
-	// Returns if reverb processed audio is currently bypassed for the final mix.
-	// 
+	// Checks if reverb is bypassed.
+	//
 	// Thread: Any
 	bool IsBypassed() {
 		return g_bypass.load(std::memory_order_relaxed);
 	}
 
-	// Sets up reverb for the given sound. Updates primary FX slot, then the sound's active slot and send level.
-	// Called before the original `Play`.
-	// Returns the routing label.
-	// 
+	// Applies reverb to the given sound. Returns the label of the route.
+	//
 	// Thread: Audio
 	const char* OnSoundPlay(void* gameSound) {
 		if (!config::Get().spatialization.enabled) {
@@ -285,8 +273,7 @@ namespace sea::reverb {
 		}
 
 		IKsPropertySet* propertySet = nullptr;
-		const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet,
-			reinterpret_cast<void**>(&propertySet));
+		const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet, reinterpret_cast<void**>(&propertySet));
 
 		if (FAILED(result) || !propertySet) {
 			return "no-propset";
@@ -301,7 +288,7 @@ namespace sea::reverb {
 		const bool environmentChanged = ApplySlot(propertySet);
 
 		const std::uint32_t soundFlags = Field<std::uint32_t>(gameSound, engine::kSound_TypeFlags);
-		const Route route = Classify(soundFlags, engine::IsHolotapeSound(gameSound));
+		const Route route = ClassifyRoute(soundFlags, engine::IsHolotapeSound(gameSound));
 		const bool keepSlot = config::Get().occlusion.enabled && occlusion::HasPosition(gameSound);
 		ApplySourceLevel(propertySet, gameSound, soundFlags);
 		ApplySource(propertySet, route, keepSlot, GetTailSendLevel(gameSound));

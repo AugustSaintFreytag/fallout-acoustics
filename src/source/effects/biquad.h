@@ -31,12 +31,11 @@ namespace sea::effects {
 			return Normalized(edge, 1.0 - shape.cosine, edge, 1.0 + shape.alpha, -2.0 * shape.cosine, 1.0 - shape.alpha);
 		}
 
-		static Biquad Peaking(double sampleRate, double frequency, double q, double gainDb) {
+		static Biquad Peaking(double sampleRate, double frequency, double q, double gainDecibels) {
 			const Shape shape = MakeShape(sampleRate, frequency, q);
-			const double amplitude = std::pow(10.0, gainDb / 40.0);
+			const double amplitude = std::pow(10.0, gainDecibels / 40.0);
 
-			return Normalized(1.0 + shape.alpha * amplitude, -2.0 * shape.cosine, 1.0 - shape.alpha * amplitude,
-				1.0 + shape.alpha / amplitude, -2.0 * shape.cosine, 1.0 - shape.alpha / amplitude);
+			return Normalized(1.0 + shape.alpha * amplitude, -2.0 * shape.cosine, 1.0 - shape.alpha * amplitude, 1.0 + shape.alpha / amplitude, -2.0 * shape.cosine, 1.0 - shape.alpha / amplitude);
 		}
 
 		// Filters one sample. Transposed direct form II.
@@ -49,7 +48,7 @@ namespace sea::effects {
 		}
 
 	private:
-	
+
 		struct Shape {
 			double cosine;
 			double alpha;
@@ -61,8 +60,7 @@ namespace sea::effects {
 			return {std::cos(omega), std::sin(omega) / (2.0 * q)};
 		}
 
-		static Biquad Normalized(double feedforward0, double feedforward1, double feedforward2, double feedback0,
-			double feedback1, double feedback2) {
+		static Biquad Normalized(double feedforward0, double feedforward1, double feedforward2, double feedback0, double feedback1, double feedback2) {
 			Biquad filter;
 			filter.b0 = feedforward0 / feedback0;
 			filter.b1 = feedforward1 / feedback0;

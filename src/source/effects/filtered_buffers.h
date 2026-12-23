@@ -8,10 +8,7 @@
 
 namespace sea::effects {
 
-	// A record of filtered sound buffers with the content hash after filtering.
-	//
-	// The engine reuses buffers. The same hash at the next `Play` means that the engine did not write new data,
-	// so the buffer is already filtered.
+	// A record of filtered sound buffers with content hashes after filtering.
 	struct FilteredBuffers {
 		static constexpr std::size_t kMaxTrackedBuffers = 512;
 
@@ -25,6 +22,7 @@ namespace sea::effects {
 				return false;
 			}
 
+			// The engine reuses buffers. The same hash means the buffer holds no new data and is already filtered.
 			return entry->second == contentHash;
 		}
 

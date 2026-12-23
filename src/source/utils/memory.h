@@ -4,13 +4,13 @@
 
 namespace sea::mem {
 
-	// Returns a reference to the field at `offset` bytes into an engine object.
+	// Returns a reference to the field at the given offset in an engine object.
 	template <typename T>
 	inline T& Field(void* base, std::uintptr_t offset) {
 		return *reinterpret_cast<T*>(reinterpret_cast<std::uintptr_t>(base) + offset);
 	}
 
-	// Returns the value at a fixed address. Works like an engine singleton pointer.
+	// Returns the value at a fixed address.
 	template <typename T>
 	inline T Global(std::uintptr_t address) {
 		return *reinterpret_cast<T*>(address);
@@ -22,8 +22,7 @@ namespace sea::mem {
 
 	bool PatchCall(std::uintptr_t callAddress, std::uintptr_t expectedTarget, void* replacement);
 
-	bool PatchBytes(std::uintptr_t address, const std::uint8_t* expectedBytes, const std::uint8_t* replacement,
-		std::size_t length);
+	bool PatchBytes(std::uintptr_t address, const std::uint8_t* expectedBytes, const std::uint8_t* replacement, std::size_t length);
 
 	void* DetourFunction(std::uintptr_t address, const std::uint8_t* expectedBytes, std::size_t length, void* hook);
 

@@ -8,7 +8,7 @@ namespace sea::effects {
 	// A set of parameters for removing the baked-in reverb tail of a single gunshot.
 	struct DeverbParameters {
 		double keepFraction;  // Of the sound length, (0, 1]
-		double fadeThreshold;  // dB below the peak. Fade starts once the level stays below it.
+		double fadeThreshold;  // dB below the peak. Fade starts once the level stays below.
 		double maxFadeDelay;  // Seconds after the peak
 		double decayRate;  // dB per second
 		double repeatLevel;  // dB below the peak. A later peak at this level counts as another shot.
@@ -38,7 +38,6 @@ namespace sea::effects {
 		double repeatLevel = 0.0;  // dB relative to the peak
 	};
 
-	DeverbReport ApplyDeverb(std::int16_t* samples, std::size_t frameCount, unsigned channelCount, double sampleRate,
-		const DeverbParameters& parameters);
+	DeverbReport ApplyDeverb(std::int16_t* samples, std::size_t numberOfFrames, unsigned numberOfChannels, double sampleRate, const DeverbParameters& parameters);
 
 }

@@ -23,14 +23,14 @@ namespace sea::debug {
 
 	namespace {
 
-		constexpr double kSummaryIntervalMs = 5000.0;
+		constexpr double kSummaryIntervalMilliseconds = 5000.0;
 		constexpr std::size_t kMaxTrackedSounds = 1024;
 		constexpr std::size_t kSamplesPerSummary = 3;
 
 		struct IntervalStats {
-			std::uint32_t count = 0;
-			double totalMs = 0.0;
-			double maxMs = 0.0;
+			std::uint32_t numberOfIntervals = 0;
+			double totalMilliseconds = 0.0;
+			double maxMilliseconds = 0.0;
 		};
 
 		// Records of sound updates per thread and per sound.
@@ -38,7 +38,7 @@ namespace sea::debug {
 			std::int64_t summaryStartTime = 0;
 			std::uint32_t numberOfCalls = 0;
 			std::unordered_map<std::uint32_t, std::uint32_t> callsPerThread;
-			std::unordered_map<std::uint32_t, std::int64_t> lastUpdateTime;  // Sound ID -> time
+			std::unordered_map<std::uint32_t, std::int64_t> lastUpdateTime;  // Sound id -> time
 			std::unordered_set<std::uint32_t> soundsInSummary;
 			IntervalStats intervals;
 			std::size_t numberOfSamplesLogged = 0;
@@ -67,24 +67,20 @@ namespace sea::debug {
 			char flagText[160];
 			engine::DescribeSoundFlags(flags, flagText, sizeof(flagText));
 
-			SEA_LOG("[Update]   Sample ID=%u [%s] Emitter (%.1f, %.1f, %.1f), player (%.1f, %.1f, %.1f), distance %.1f, "
-					"Path=\"%.120s\"",
-				soundId, flagText, emitter.x, emitter.y, emitter.z, player.x, player.y, player.z, Distance(emitter, player),
-				&Field<char>(sound, engine::kSound_FilePath));
+			SEA_LOG("[Update]   Sample ID=%u [%s] Emitter (%.1f, %.1f, %.1f), player (%.1f, %.1f, %.1f), distance %.1f, Path=\"%.120s\"", soundId, flagText, emitter.x, emitter.y, emitter.z, player.x, player.y, player.z, Distance(emitter, player), &Field<char>(sound, engine::kSound_FilePath));
 		}
 
-		void LogSummary(const UpdateRecords& records, double elapsedMs) {
-			double averageIntervalMs = 0.0;
+		void LogSummary(const UpdateRecords& records, double elapsedMilliseconds) {
+			double averageIntervalMilliseconds = 0.0;
 
-			if (records.intervals.count > 0) {
-				averageIntervalMs = records.intervals.totalMs / records.intervals.count;
+			if (records.intervals.numberOfIntervals > 0) {
+				averageIntervalMilliseconds = records.intervals.totalMilliseconds / records.intervals.numberOfIntervals;
 			}
 
-			SEA_LOG("[Update] %.1f s: %u calls for %zu sounds, interval per sound avg %.1f ms, max %.1f ms", elapsedMs / 1000.0,
-				records.numberOfCalls, records.soundsInSummary.size(), averageIntervalMs, records.intervals.maxMs);
+			SEA_LOG("[Update] %.1f s: %u calls for %zu sounds, interval per sound avg %.1f ms, max %.1f ms", elapsedMilliseconds / 1000.0, records.numberOfCalls, records.soundsInSummary.size(), averageIntervalMilliseconds, records.intervals.maxMilliseconds);
 
-			for (const auto& [threadId, count] : records.callsPerThread) {
-				SEA_LOG("[Update]   Thread %u (%s): %u calls", threadId, ThreadName(threadId), count);
+			for (const auto& [threadId, numberOfCalls] : records.callsPerThread) {
+				SEA_LOG("[Update]   Thread %u (%s): %u calls", threadId, ThreadName(threadId), numberOfCalls);
 			}
 		}
 
@@ -99,8 +95,7 @@ namespace sea::debug {
 
 	}
 
-	// Counts calls per thread and update intervals per sound. Logs a few 3D emitter positions.
-	// Logs a summary every 5 seconds. Called from `BSWin32GameSound::Update`.
+	// Counts sound updates per thread and update intervals per sound.
 	//
 	// Thread: Any
 	void OnSoundUpdate(void* sound) {
@@ -136,22 +131,22 @@ namespace sea::debug {
 		const auto previous = records->lastUpdateTime.find(soundId);
 
 		if (previous != records->lastUpdateTime.end()) {
-			const double intervalMs = timing::TicksToMilliseconds(static_cast<double>(now - previous->second));
+			const double intervalMilliseconds = timing::TicksToMilliseconds(static_cast<double>(now - previous->second));
 
-			++records->intervals.count;
-			records->intervals.totalMs += intervalMs;
-			records->intervals.maxMs = std::max(records->intervals.maxMs, intervalMs);
+			++records->intervals.numberOfIntervals;
+			records->intervals.totalMilliseconds += intervalMilliseconds;
+			records->intervals.maxMilliseconds = std::max(records->intervals.maxMilliseconds, intervalMilliseconds);
 		}
 
 		records->lastUpdateTime[soundId] = now;
 
-		const double elapsedMs = timing::TicksToMilliseconds(static_cast<double>(now - records->summaryStartTime));
+		const double elapsedMilliseconds = timing::TicksToMilliseconds(static_cast<double>(now - records->summaryStartTime));
 
-		if (elapsedMs < kSummaryIntervalMs) {
+		if (elapsedMilliseconds < kSummaryIntervalMilliseconds) {
 			return;
 		}
 
-		LogSummary(*records, elapsedMs);
+		LogSummary(*records, elapsedMilliseconds);
 		ResetSummary(*records, now);
 	}
 

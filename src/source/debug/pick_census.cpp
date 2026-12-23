@@ -17,7 +17,7 @@ namespace sea::debug {
 
 	namespace {
 
-		constexpr double kSummaryIntervalMs = 30000.0;
+		constexpr double kSummaryIntervalMilliseconds = 30000.0;
 		constexpr std::size_t kTopCallersPerThread = 5;
 
 		struct ThreadStats {
@@ -26,7 +26,7 @@ namespace sea::debug {
 		};
 
 		// Thread: Any
-		Lockable<std::map<std::uint32_t, ThreadStats>> g_threads;  // Thread ID -> stats since start
+		Lockable<std::map<std::uint32_t, ThreadStats>> g_threads;  // Thread id -> stats since start
 
 		// Thread: Main
 		std::int64_t g_lastSummaryTime = 0;
@@ -55,8 +55,8 @@ namespace sea::debug {
 				callers.resize(kTopCallersPerThread);
 			}
 
-			for (const auto& [caller, count] : callers) {
-				SEA_LOG("[Picks]     return address %08X: %u picks", static_cast<unsigned>(caller), count);
+			for (const auto& [caller, numberOfPicks] : callers) {
+				SEA_LOG("[Picks]     return address %08X: %u picks", static_cast<unsigned>(caller), numberOfPicks);
 			}
 		}
 
@@ -73,8 +73,7 @@ namespace sea::debug {
 
 	}
 
-	// Counts an engine pick by thread and caller. Caller is the return address into the code that made the pick.
-	// Called from `bhkWorld::PickObject` hooks. Not called for the plugin's own casts.
+	// Counts an engine pick by thread and caller.
 	//
 	// Thread: Any
 	void OnEnginePick(std::uintptr_t caller) {
@@ -87,9 +86,9 @@ namespace sea::debug {
 		++stats.callers[caller];
 	}
 
-	// Logs a summary every 30 seconds: picks per thread and top callers on each.
+	// Logs a summary of engine picks in regular intervals.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void PollPickCensus() {
 		if (!config::Get().debug.probePickThreads) {
 			return;
@@ -103,7 +102,7 @@ namespace sea::debug {
 			return;
 		}
 
-		if (timing::TicksToMilliseconds(static_cast<double>(now - g_lastSummaryTime)) < kSummaryIntervalMs) {
+		if (timing::TicksToMilliseconds(static_cast<double>(now - g_lastSummaryTime)) < kSummaryIntervalMilliseconds) {
 			return;
 		}
 

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <mutex>
 #include <thread>
 
 namespace sea::debug {
@@ -19,7 +20,7 @@ namespace sea::debug {
 
 		constexpr int kSampleRate = 44100;
 		constexpr int kBlockSamples = 441;  // 10 ms
-		constexpr int kBlockCount = 4;
+		constexpr int kNumberOfBlocks = 4;
 
 		// Gain change per sample. Fades in or out in about 5 ms.
 		constexpr float kGainStep = 1.0f / (kSampleRate * 0.005f);
@@ -29,7 +30,7 @@ namespace sea::debug {
 		constexpr float kMinFrequency = 110.0f;  // Hz
 
 		// Tone stops when the selected sound got no new target for this long.
-		constexpr double kTargetTimeoutMs = 500.0;
+		constexpr double kTargetTimeoutMilliseconds = 500.0;
 
 		constexpr float kTwoPi = 6.28318530718f;
 
@@ -38,7 +39,7 @@ namespace sea::debug {
 
 		// Thread: Main (Write)
 		// Thread: Beeper (Read)
-		std::atomic<std::int32_t> g_targetMb{0};
+		std::atomic<std::int32_t> g_targetMillibels{0};
 		std::atomic<std::int64_t> g_targetTime{0};
 
 		std::once_flag g_threadStarted;
@@ -47,19 +48,19 @@ namespace sea::debug {
 		//
 		// Thread: Main
 		Vector3 g_selectionPosition;
-		
+
 		bool g_hasSelection = false;
 
-		// Returns the tone frequency for an occlusion target. 
+		// Returns the tone frequency for an occlusion target.
 		// Each layer of occlusion sounds one octave lower.
-		float FrequencyForTarget(std::int32_t targetMb) {
-			const float wallMb = config::Get().occlusion.wallLevel * 100.0f;
+		float FrequencyForTarget(std::int32_t targetMillibels) {
+			const float wallMillibels = config::Get().occlusion.wallLevel * 100.0f;
 
-			if (wallMb <= 0.0f) {
+			if (wallMillibels <= 0.0f) {
 				return kOpenFrequency;
 			}
 
-			const float frequency = kOpenFrequency * std::exp2(static_cast<float>(targetMb) / wallMb);
+			const float frequency = kOpenFrequency * std::exp2(static_cast<float>(targetMillibels) / wallMillibels);
 
 			if (frequency < kMinFrequency) {
 				return kMinFrequency;
@@ -80,7 +81,7 @@ namespace sea::debug {
 				return false;
 			}
 
-			return timing::TicksToMilliseconds(static_cast<double>(timing::Now() - targetTime)) < kTargetTimeoutMs;
+			return timing::TicksToMilliseconds(static_cast<double>(timing::Now() - targetTime)) < kTargetTimeoutMilliseconds;
 		}
 
 		// Fills one block with a tone at the current target's frequency.
@@ -91,7 +92,7 @@ namespace sea::debug {
 				targetGain = 1.0f;
 			}
 
-			const float frequency = FrequencyForTarget(g_targetMb.load(std::memory_order_relaxed));
+			const float frequency = FrequencyForTarget(g_targetMillibels.load(std::memory_order_relaxed));
 			const float phaseStep = kTwoPi * frequency / kSampleRate;
 
 			for (int index = 0; index < kBlockSamples; ++index) {
@@ -111,7 +112,7 @@ namespace sea::debug {
 			}
 		}
 
-		// Opens a wave out device and keeps its blocks filled with the tone.
+		// Opens a wave out device and keeps all blocks filled with the tone.
 		//
 		// Thread: Beeper
 		void RunBeeperThread() {
@@ -126,8 +127,7 @@ namespace sea::debug {
 			format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
 
 			HWAVEOUT device = nullptr;
-			const MMRESULT result = waveOutOpen(&device, WAVE_MAPPER, &format, reinterpret_cast<DWORD_PTR>(blockDone), 0,
-				CALLBACK_EVENT);
+			const MMRESULT result = waveOutOpen(&device, WAVE_MAPPER, &format, reinterpret_cast<DWORD_PTR>(blockDone), 0, CALLBACK_EVENT);
 
 			if (result != MMSYSERR_NOERROR) {
 				SEA_LOG("[Beeper] Could not open wave out device (error %u).", result);
@@ -136,12 +136,12 @@ namespace sea::debug {
 
 			SEA_LOG("[Beeper] Started.");
 
-			static std::int16_t blockSamples[kBlockCount][kBlockSamples];
-			WAVEHDR headers[kBlockCount]{};
+			static std::int16_t blockSamples[kNumberOfBlocks][kBlockSamples];
+			WAVEHDR headers[kNumberOfBlocks]{};
 			float phase = 0.0f;
 			float gain = 0.0f;
 
-			for (int block = 0; block < kBlockCount; ++block) {
+			for (int block = 0; block < kNumberOfBlocks; ++block) {
 				headers[block].lpData = reinterpret_cast<LPSTR>(blockSamples[block]);
 				headers[block].dwBufferLength = sizeof(blockSamples[block]);
 				waveOutPrepareHeader(device, &headers[block], sizeof(WAVEHDR));
@@ -153,7 +153,7 @@ namespace sea::debug {
 			while (true) {
 				WaitForSingleObject(blockDone, INFINITE);
 
-				for (int block = 0; block < kBlockCount; ++block) {
+				for (int block = 0; block < kNumberOfBlocks; ++block) {
 					if (!(headers[block].dwFlags & WHDR_DONE)) {
 						continue;
 					}
@@ -167,7 +167,7 @@ namespace sea::debug {
 
 	}
 
-	// Keeps the origin of the current console selection, frame-wise.
+	// Keeps the origin of the current console selection.
 	//
 	// Thread: Main
 	void PollBeeper() {
@@ -183,10 +183,10 @@ namespace sea::debug {
 		}
 	}
 
-	// Sets the tone pitch from the occlusion target of a probed sound if it plays at the last console selection.
+	// Sets the tone pitch if the given sound plays at the last console selection.
 	//
 	// Thread: Main
-	void UpdateBeeper(const Vector3& soundPosition, std::int32_t targetMb) {
+	void UpdateBeeper(const Vector3& soundPosition, std::int32_t targetMillibels) {
 		if (!config::Get().debug.occlusionBeep || !g_hasSelection) {
 			return;
 		}
@@ -195,7 +195,7 @@ namespace sea::debug {
 			return;
 		}
 
-		g_targetMb.store(targetMb, std::memory_order_relaxed);
+		g_targetMillibels.store(targetMillibels, std::memory_order_relaxed);
 		g_targetTime.store(timing::Now(), std::memory_order_relaxed);
 
 		std::call_once(g_threadStarted, [] {

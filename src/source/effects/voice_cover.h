@@ -4,8 +4,8 @@
 
 namespace sea::effects {
 
-	// A kind of face cover that a voice passes through before it reaches the room.
-	// A later value has priority over an earlier one.
+	// A kind of face cover that a voice passes through.
+	// A later value has priority over an earlier value.
 	enum class VoiceCover : std::uint8_t {
 		None,     // Unobstructed
 		Light,    // Cloth masks, semi-open helmets

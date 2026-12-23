@@ -16,11 +16,11 @@ namespace sea::occlusion {
 
 	void PublishSound(std::uint32_t soundId, const Vector3& position, float maxDistance, const char* path);
 
-	bool GetTarget(std::uint32_t soundId, std::int32_t& occlusionMb);
+	bool GetTarget(std::uint32_t soundId, std::int32_t& occlusionMillibels);
 
 	std::vector<LiveSound> CollectSounds();
 
-	void SetTarget(std::uint32_t soundId, std::int32_t occlusionMb);
+	void SetTarget(std::uint32_t soundId, std::int32_t occlusionMillibels);
 
 	std::string GetPath(std::uint32_t soundId);
 

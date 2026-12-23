@@ -17,11 +17,11 @@ namespace sea::engine {
 		constexpr std::string_view kLoopMarker = "loop";
 		constexpr std::string_view kLoopSuffix = "_lp";
 
-		// Breathing and grunts of Enhanced Movement. Its scripts play them only on the player.
+		// Folder of breathing and grunts from Enhanced Movement.
 		constexpr std::string_view kEnhancedMovementFolder = "sound\\fx\\emsprint\\";
 
-		// Copies the given path in lower case with backslashes into the supplied buffer.
-		// Returns the length of the copy. Longer paths are cut at the buffer size.
+		// Copies the given path into the buffer in lower case with backslashes.
+		// Returns the length of the copy.
 		std::size_t NormalizePath(const char* path, char* buffer) {
 			std::size_t length = 0;
 
@@ -39,7 +39,7 @@ namespace sea::engine {
 			return length;
 		}
 
-		// Returns the file name of the given path without its extension.
+		// Returns the file name of the given path without extension.
 		std::string_view FileStem(std::string_view path) {
 			const std::size_t slash = path.rfind('\\');
 
@@ -57,13 +57,13 @@ namespace sea::engine {
 		}
 
 		// Checks if the given file name has the fire marker as a whole word.
-		// The marker is followed by the end, `_` or a digit. `_fire_2d` and `_fire01` count, `_firelance` does not.
 		bool HasFireMarker(std::string_view stem) {
 			std::size_t position = stem.find(kFireMarker);
 
 			while (position != std::string_view::npos) {
 				const std::size_t next = position + kFireMarker.size();
 
+				// If the marker ends a word, name is a match, like `_fire_2d` and `_fire01` but not `_firelance`.
 				if (next == stem.size() || stem[next] == '_' || std::isdigit(static_cast<unsigned char>(stem[next]))) {
 					return true;
 				}
@@ -76,13 +76,12 @@ namespace sea::engine {
 
 	}
 
-	// Returns the kind of weapon fire the given sound file path names.
-	// Vanilla and most mods keep weapon sounds in `sound\fx\wpn\` and fire sounds have `_fire` as a word in the file name.
-	// Names with `loop` or ending in `_lp` are automatic fire.
+	// Returns the kind of gunfire for the given sound path.
 	GunfireKind ClassifyGunfirePath(const char* path) {
 		char buffer[kMaxPathLength];
 		const std::string_view normalized(buffer, NormalizePath(path, buffer));
 
+		// If outside of the weapon folder, sound is no gunfire. Vanilla and most mods keep weapon sounds there.
 		if (normalized.find(kWeaponFolder) == std::string_view::npos) {
 			return GunfireKind::None;
 		}
@@ -100,8 +99,7 @@ namespace sea::engine {
 		return GunfireKind::Shot;
 	}
 
-	// Checks if the given sound file path is in the ambience folder `sound\fx\amb\`.
-	// The folder holds regional ambience like insects and wind, and most placed ambient emitters.
+	// Checks if the given sound path is in the ambience folder.
 	bool IsAmbiencePath(const char* path) {
 		char buffer[kMaxPathLength];
 		const std::string_view normalized(buffer, NormalizePath(path, buffer));
@@ -109,21 +107,21 @@ namespace sea::engine {
 		return normalized.find(kAmbienceFolder) != std::string_view::npos;
 	}
 
-	// Checks if the given sound file path is in the explosion folder `sound\fx\fx\explosion\`.
-	// Vanilla, DLC and TTW keep all explosion sounds there: grenades, mines, artillery, robots and nukes.
+	// Checks if the given sound path is in the explosion folder.
 	bool IsExplosionPath(const char* path) {
 		char buffer[kMaxPathLength];
 		const std::string_view normalized(buffer, NormalizePath(path, buffer));
 
+		// Vanilla, DLCs, and TTW keep all explosion sounds in the explosion folder.
 		return normalized.find(kExplosionFolder) != std::string_view::npos;
 	}
 
-	// Checks if the given sound file path is a player vocal that is not a voice line, like sprint breathing or a
-	// landing grunt.
+	// Checks if the given sound path is a player vocal outside of voice lines.
 	bool IsPlayerVocalPath(const char* path) {
 		char buffer[kMaxPathLength];
 		const std::string_view normalized(buffer, NormalizePath(path, buffer));
 
+		// Enhanced Movement only plays vocals on the player.
 		return normalized.find(kEnhancedMovementFolder) != std::string_view::npos;
 	}
 

@@ -9,13 +9,13 @@ namespace sea::occlusion {
 
 	namespace {
 
-		constexpr double kExpiryMs = 2000.0;
+		constexpr double kExpiryMilliseconds = 2000.0;
 
 		struct Entry {
 			Vector3 position;
 			float maxDistance = 0.0f;
 			std::int64_t lastPublished = 0;
-			std::int32_t targetMb = 0;
+			std::int32_t targetMillibels = 0;
 			bool hasTarget = false;
 			std::string path;
 		};
@@ -29,7 +29,7 @@ namespace sea::occlusion {
 
 	}
 
-	// Adds or updates a sound with its position and attenuation range. Path is copied only when the sound is new.
+	// Adds or updates a live sound.
 	//
 	// Thread: Audio
 	void PublishSound(std::uint32_t soundId, const Vector3& position, float maxDistance, const char* path) {
@@ -39,6 +39,7 @@ namespace sea::occlusion {
 
 		const auto [entry, inserted] = liveSounds->try_emplace(soundId);
 
+		// Path of a sound never changes, so path is only copied for a new sound.
 		if (inserted && path) {
 			entry->second.path = path;
 		}
@@ -48,10 +49,10 @@ namespace sea::occlusion {
 		entry->second.lastPublished = now;
 	}
 
-	// Reads the occlusion target of a sound. Returns false if the main thread has no target for it yet.
+	// Reads the occlusion target of a sound. Returns false if the sound has no target yet.
 	//
 	// Thread: Audio
-	bool GetTarget(std::uint32_t soundId, std::int32_t& occlusionMb) {
+	bool GetTarget(std::uint32_t soundId, std::int32_t& occlusionMillibels) {
 		auto liveSounds = g_sounds.Lock();
 
 		const auto entry = liveSounds->find(soundId);
@@ -60,12 +61,12 @@ namespace sea::occlusion {
 			return false;
 		}
 
-		occlusionMb = entry->second.targetMb;
+		occlusionMillibels = entry->second.targetMillibels;
 
 		return true;
 	}
 
-	// Returns all live sounds. Removes sounds that were not published for 2 seconds.
+	// Returns all live sounds and removes expired sounds.
 	//
 	// Thread: Main
 	std::vector<LiveSound> CollectSounds() {
@@ -77,9 +78,9 @@ namespace sea::occlusion {
 		sounds.reserve(liveSounds->size());
 
 		for (auto entry = liveSounds->begin(); entry != liveSounds->end();) {
-			const double ageMs = timing::TicksToMilliseconds(static_cast<double>(now - entry->second.lastPublished));
+			const double ageMilliseconds = timing::TicksToMilliseconds(static_cast<double>(now - entry->second.lastPublished));
 
-			if (ageMs > kExpiryMs) {
+			if (ageMilliseconds > kExpiryMilliseconds) {
 				entry = liveSounds->erase(entry);
 				continue;
 			}
@@ -91,10 +92,10 @@ namespace sea::occlusion {
 		return sounds;
 	}
 
-	// Sets the occlusion target of a sound in mB (≤ 0). Ignores unknown sounds.
+	// Sets the occlusion target of a live sound in mB (≤ 0).
 	//
 	// Thread: Main
-	void SetTarget(std::uint32_t soundId, std::int32_t occlusionMb) {
+	void SetTarget(std::uint32_t soundId, std::int32_t occlusionMillibels) {
 		auto liveSounds = g_sounds.Lock();
 
 		const auto entry = liveSounds->find(soundId);
@@ -103,11 +104,11 @@ namespace sea::occlusion {
 			return;
 		}
 
-		entry->second.targetMb = occlusionMb;
+		entry->second.targetMillibels = occlusionMillibels;
 		entry->second.hasTarget = true;
 	}
 
-	// Returns the file path of a sound for the log. Returns "" for an unknown sound.
+	// Returns the file path of a sound, or an empty string for unknown sounds.
 	//
 	// Thread: Main
 	std::string GetPath(std::uint32_t soundId) {

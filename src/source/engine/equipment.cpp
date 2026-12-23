@@ -9,9 +9,9 @@ namespace sea::engine {
 
 	namespace {
 
-		// Checks if the given armor exists within the first `count` entries of the provided worn armor map.
-		bool Contains(const ArmorMap* armorMap, std::size_t count, void* armor) {
-			for (std::size_t index = 0; index < count; ++index) {
+		// Checks if the given armor is in the armor map.
+		bool Contains(const ArmorMap* armorMap, std::size_t numberOfItems, void* armor) {
+			for (std::size_t index = 0; index < numberOfItems; ++index) {
 				if (armorMap[index].armor == armor) {
 					return true;
 				}
@@ -22,10 +22,9 @@ namespace sea::engine {
 
 	}
 
-	// Evaluates the given armor map and populates it with flag if worn by the supplied actor.
-	// Returns the number of matching items worn. 
-	// Returns 0 for invalid actors.
-	std::size_t GetNumberOfEquippedItems(void* actor, ArmorMap* armorMap, std::size_t capacity) {
+	// Writes the equipped items of the given actor to the armor map.
+	// Returns the number of equipped items, or 0 for an invalid actor.
+	std::size_t CollectEquippedItems(void* actor, ArmorMap* armorMap, std::size_t capacity) {
 		if (!actor || Field<std::uint8_t>(actor, kForm_TypeID) != kFormType_Character) {
 			return 0;
 		}

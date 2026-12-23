@@ -15,8 +15,8 @@ namespace sea::engine {
 
 	}
 
-	// Reads position and view direction (unit length) of the main camera. 
-	// Returns false if called before the scene graph exists.
+	// Reads position and view direction of the main camera.
+	// Returns false without a scene graph.
 	//
 	// Thread: Main
 	bool GetCameraTransform(Vector3& position, Vector3& forward) {
@@ -41,10 +41,7 @@ namespace sea::engine {
 		return true;
 	}
 
-	// Returns the reference that owns a scene graph object. 
-	// Returns null if there is none, for example for terrain.
-	//
-	// Walks up its parents to the first `BSFadeNode` that has a reference.
+	// Returns the reference that owns a scene graph object, or null if there is none.
 	void* GetParentReference(void* niObject) {
 		void* node = niObject;
 

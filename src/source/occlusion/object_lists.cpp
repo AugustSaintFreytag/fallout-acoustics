@@ -23,12 +23,12 @@ namespace sea::occlusion {
 		// Blacklist of forms whose emitted sounds should not be occluded.
 		std::unordered_set<std::uint32_t> g_occlusionEmitterBlacklist;
 
-		bool ContainsBaseForm(const std::unordered_set<std::uint32_t>& formIDs, void* reference) {
-			if (formIDs.empty() || !reference) {
+		bool ContainsBaseForm(const std::unordered_set<std::uint32_t>& formIds, void* reference) {
+			if (formIds.empty() || !reference) {
 				return false;
 			}
 
-			return formIDs.count(engine::GetFormID(engine::GetBaseForm(reference))) != 0;
+			return formIds.count(engine::GetFormId(engine::GetBaseForm(reference))) != 0;
 		}
 
 	}

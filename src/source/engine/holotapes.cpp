@@ -21,7 +21,8 @@ namespace sea::engine {
 		// Limits the list walk in case the list is broken.
 		constexpr std::size_t kMaxHolotapeSounds = 256;
 
-		// Sound IDs in the holotape queue of the Pip-Boy.
+		// Sound ids in the holotape queue of the Pip-Boy.
+		//
 		// Thread: Main (Write)
 		// Thread: Audio (Read)
 		Lockable<std::vector<std::uint32_t>> g_soundIds;
@@ -29,7 +30,7 @@ namespace sea::engine {
 		// Thread: Main
 		std::vector<std::uint32_t> g_lastSoundIds;
 
-		// Returns the sound IDs of all lines queued for holotape playback, in play order.
+		// Returns the sound ids of all lines in the holotape queue, in play order.
 		std::vector<std::uint32_t> ReadHolotapeSoundIds(void* mapMenu) {
 			std::vector<std::uint32_t> soundIds;
 			void* node = &Field<std::uint8_t>(mapMenu, kMapMenu_HolotapeSounds);
@@ -56,15 +57,14 @@ namespace sea::engine {
 		return mem::Global<void*>(kMapMenuSingleton);
 	}
 
-	// Copies the sound IDs of the Pip-Boy holotape queue for the audio thread.
-	// The engine fills the queue when a holotape starts and plays the first line only after all lines are loaded.
-	// So the copy is always ready before the first `Play`.
+	// Updates the sound ids of the holotape queue of the Pip-Boy.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void UpdateHolotapeSounds() {
 		std::vector<std::uint32_t> soundIds;
 		void* mapMenu = GetMapMenu();
 
+		// The engine fills the queue before the first line plays, so sound ids are ready before the first `Play`.
 		if (mapMenu) {
 			soundIds = ReadHolotapeSoundIds(mapMenu);
 		}
@@ -83,7 +83,7 @@ namespace sea::engine {
 		*queuedSoundIds = std::move(soundIds);
 	}
 
-	// Checks if the given sound is a line of the holotape that the Pip-Boy plays.
+	// Checks if the given sound is a line of the playing holotape.
 	//
 	// Thread: Any
 	bool IsHolotapeSound(void* gameSound) {

@@ -25,7 +25,6 @@ namespace sea::effects {
 		double gainLevel;  // Loudness relative to the unfiltered sound
 	};
 
-	double ApplyTapeFilter(std::int16_t* samples, std::size_t frameCount, unsigned channelCount, double sampleRate,
-		const TapeFilterPreset& preset);
+	double ApplyTapeFilter(std::int16_t* samples, std::size_t numberOfFrames, unsigned numberOfChannels, double sampleRate, const TapeFilterPreset& preset);
 
 }

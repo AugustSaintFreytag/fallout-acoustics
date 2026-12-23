@@ -10,7 +10,7 @@ namespace sea::audio {
 
 	bool IsDSoundObject(std::uint32_t address);
 
-	bool Supports(IUnknown* object, REFIID iid);
+	bool SupportsInterface(IUnknown* object, REFIID iid);
 
 	bool IsDSOALLoaded();
 

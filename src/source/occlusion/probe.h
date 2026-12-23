@@ -8,7 +8,7 @@
 
 namespace sea::occlusion {
 
-	// Most casts one probe can use for its forward and back pass with recasts past hits.
+	// Most casts one probe can use for forward and back pass with recasts past hits.
 	constexpr int kMaxCastsPerProbe = 14;
 
 	// A reference or terrain hit between listener and sound.
@@ -33,7 +33,7 @@ namespace sea::occlusion {
 	// The result of one occlusion probe between listener and sound.
 	struct ProbeResult {
 		std::vector<OcclusionLayer> layers;  // Sorted by distance from listener, terrain included
-		void* emitter = nullptr;  // Reference with its origin at the sound, null if none was hit
+		void* emitter = nullptr;  // Reference with origin at the sound, null if none was hit
 		bool emitterExcluded = false;  // Emitter is in `[OcclusionEmitterBlacklist]`, no layers probed
 		float weight = 0.0f;  // Sum of layer weights, 1 for a wall
 		int casts = 0;

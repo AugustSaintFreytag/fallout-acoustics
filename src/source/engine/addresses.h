@@ -24,12 +24,12 @@ namespace sea::engine {
 
 	// Functions
 	constexpr std::uintptr_t kQueueUIMessage = 0x7052F0;  // Corner notification (JIP, xNVSE)
-	constexpr std::uintptr_t kLookupFormByID = 0x4839C0;  // TESForm* __cdecl(UInt32 formID) (ST, ShowOff)
+	constexpr std::uintptr_t kLookupFormByID = 0x4839C0;  // TESForm* __cdecl(UInt32 formId) (ST, ShowOff)
 
 	// NiAVObject* __thiscall TES::PickObject(PickData*, bool), nearest hit only. (JIP _GetRayCastObject; EXE: ret 8)
 	constexpr std::uintptr_t kTES_PickObject = 0x458440;
 
-	// BSSoundHandle (JG). Sound ID at +0, queueing only.
+	// BSSoundHandle (JG). Sound id at +0, queueing only.
 	// Functions start with same 7 bytes: push ebp / mov ebp, esp / push ecx / mov [ebp-4], ecx. (EXE)
 	constexpr std::uintptr_t kSoundHandle_ID = 0x00;  // UInt32, 0xFFFFFFFF = invalid
 	constexpr std::uintptr_t kSoundHandle_Play = 0xAD8830;  // bool(bool loop) (EXE: ret 4)
@@ -49,14 +49,14 @@ namespace sea::engine {
 	constexpr std::uintptr_t kContainerMenuSoundPlayCall = 0x75BC57;
 
 	// BSAudioManager function that queues a position message.
-	// __thiscall(BSAudioManager*, UInt32 soundId, float x, float y, float z). 
+	// __thiscall(BSAudioManager*, UInt32 soundId, float x, float y, float z).
 	// Starts with push ebp / mov ebp, esp / sub esp, 0x20. (EXE: ret 0x10)
 	constexpr std::uintptr_t kAudioManager_SetPosition = 0xADB970;
 
 	// BSAudioManager as a static object. 0x188 bytes. (JIP)
 	constexpr std::uintptr_t kAudioManagerSingleton = 0x11F6EF0;
 
-	// Map of all live sounds by sound ID, NiTPointerMap<UInt32, BSGameSound*>. (EXE: ProcessMessage 0xADF3B3)
+	// Map of all live sounds by sound id, NiTPointerMap<UInt32, BSGameSound*>. (EXE: ProcessMessage 0xADF3B3)
 	// Hash size at +4, bucket array at +8, number of items at +0xC.
 	// Items are next +0, key +4, sound +8. (EXE: SetAt 0xA0C6C0)
 	constexpr std::uintptr_t kAudioManager_SoundMap = 0x54;

@@ -26,7 +26,8 @@ namespace sea::config {
 		// Thread: Any (Read)
 		std::atomic<const Settings*> g_currentSettings{&g_defaultSettings};
 
-		// All loaded settings, kept until exit. Another thread can still read the previous settings during a reload.
+		// All loaded settings, kept until exit.
+		//
 		// Thread: Main
 		std::vector<std::unique_ptr<Settings>> g_loadedSettings;
 		std::string g_iniPath;
@@ -51,14 +52,14 @@ namespace sea::config {
 			return value;
 		}
 
-		// Reads an integer, decimal or `0x` hex. Returns `fallback` if the key is missing or not a number.
-		//
-		// `GetPrivateProfileInt` reads only decimal values.
+		// Reads an integer, decimal or `0x` hex.
+		// Returns the fallback if the key is missing or not a number.
 		int ReadInt(const char* iniPath, const char* section, const char* key, int fallback) {
 			char text[32];
 			GetPrivateProfileStringA(section, key, "", text, sizeof(text), iniPath);
 
 			char* parseEnd = nullptr;
+			// `GetPrivateProfileInt` only reads decimal values.
 			const long value = std::strtol(text, &parseEnd, 0);
 
 			if (parseEnd == text) {
@@ -68,10 +69,9 @@ namespace sea::config {
 			return static_cast<int>(value);
 		}
 
-		// Reads a list of collision layers separated by commas or spaces, such as "37, 1, 6".
-		// Returns `fallback` if the list has no layer in [1, 127].
-		std::vector<std::uint8_t> ReadLayerList(const char* iniPath, const char* section, const char* key,
-			const std::vector<std::uint8_t>& fallback) {
+		// Reads a list of collision layers separated by commas or spaces.
+		// Returns the fallback if the list has no valid layer.
+		std::vector<std::uint8_t> ReadLayerList(const char* iniPath, const char* section, const char* key, const std::vector<std::uint8_t>& fallback) {
 			char text[128];
 			GetPrivateProfileStringA(section, key, "", text, sizeof(text), iniPath);
 
@@ -101,8 +101,8 @@ namespace sea::config {
 			return layers;
 		}
 
-		// Reads an environment by name, such as "MediumRoom". 
-		// Returns `fallback` if the key is missing or unknown.
+		// Reads an environment by name.
+		// Returns the fallback if the key is missing or unknown.
 		std::uint32_t ReadEnvironment(const char* iniPath, const char* section, const char* key, std::uint32_t fallback) {
 			char text[32];
 			GetPrivateProfileStringA(section, key, "", text, sizeof(text), iniPath);
@@ -114,7 +114,7 @@ namespace sea::config {
 			return engine::EnvironmentTypeFromName(text, fallback);
 		}
 
-		// Reads a level in dB for a whole source, clamped to the EAX source range [-100, +10].
+		// Reads a source level in dB, clamped to the EAX source range.
 		float ReadSourceLevel(const char* iniPath, const char* key, float fallback) {
 			return std::clamp(ReadFloat(iniPath, "Sources", key, fallback), -100.0f, 10.0f);
 		}
@@ -227,8 +227,7 @@ namespace sea::config {
 			const float shiftDecay = ReadFloat(iniPath, "Impacts", "fThresholdShiftDecay", impacts.thresholdShiftDecay);
 			impacts.thresholdShiftDecay = std::max(shiftDecay, 0.0f);
 
-			const float shiftAttenuation = ReadFloat(iniPath, "Impacts", "fThresholdShiftAttenuation",
-				impacts.thresholdShiftAttenuation);
+			const float shiftAttenuation = ReadFloat(iniPath, "Impacts", "fThresholdShiftAttenuation", impacts.thresholdShiftAttenuation);
 			impacts.thresholdShiftAttenuation = std::clamp(shiftAttenuation, -100.0f, 0.0f);
 		}
 
@@ -253,10 +252,10 @@ namespace sea::config {
 
 			debug.reloadKey = ReadInt(iniPath, "Debug", "iReloadKey", debug.reloadKey);
 			debug.forceEnvironment = ReadEnvironment(iniPath, "Debug", "sForceEnvironment", debug.forceEnvironment);
-			debug.readbackCount = static_cast<std::uint32_t>(ReadInt(iniPath, "Debug", "iReadbackCount", debug.readbackCount));
+			debug.numberOfReadbacks = static_cast<std::uint32_t>(ReadInt(iniPath, "Debug", "iNumberOfReadbacks", debug.numberOfReadbacks));
 			debug.logSoundPlay = ReadBool(iniPath, "Debug", "bLogSoundPlay", debug.logSoundPlay);
 			debug.logSoundEnvironment = ReadBool(iniPath, "Debug", "bLogSoundEnvironment", debug.logSoundEnvironment);
-			debug.layoutProbeCount = static_cast<std::uint32_t>(ReadInt(iniPath, "Debug", "iLayoutProbeCount", debug.layoutProbeCount));
+			debug.numberOfLayoutProbes = static_cast<std::uint32_t>(ReadInt(iniPath, "Debug", "iNumberOfLayoutProbes", debug.numberOfLayoutProbes));
 			debug.deferEaxSets = ReadBool(iniPath, "Debug", "bDeferEaxSets", debug.deferEaxSets);
 			debug.logRouteTiming = ReadBool(iniPath, "Debug", "bLogRouteTiming", debug.logRouteTiming);
 			debug.logVoiceCover = ReadBool(iniPath, "Debug", "bLogVoiceCover", debug.logVoiceCover);
@@ -280,50 +279,29 @@ namespace sea::config {
 		void LogSettings(const Settings& settings) {
 			const SourceSettings& sources = settings.sources;
 
-			SEA_LOG("Config sources: Radio=%.1fdB Ambience=%.1fdB Explosions=%.1fdB AttenuationFactor=%.2f",
-				sources.radioLevel, sources.ambienceLevel, sources.explosionsLevel, sources.attenuationFactor);
+			SEA_LOG("Config sources: Radio=%.1fdB Ambience=%.1fdB Explosions=%.1fdB AttenuationFactor=%.2f", sources.radioLevel, sources.ambienceLevel, sources.explosionsLevel, sources.attenuationFactor);
 
 			const SpatializationSettings& spatialization = settings.spatialization;
 			const SendLevels& sends = spatialization.sends;
 
-			SEA_LOG("Config spatialization: Enabled=%d Wet=%.1fdB BypassKey=0x%X InteriorFallback=%s ExteriorFallback=%s",
-				spatialization.enabled, spatialization.wetLevel, spatialization.bypassKey,
-				engine::EnvironmentTypeName(spatialization.interiorFallback),
-				engine::EnvironmentTypeName(spatialization.exteriorFallback));
+			SEA_LOG("Config spatialization: Enabled=%d Wet=%.1fdB BypassKey=0x%X InteriorFallback=%s ExteriorFallback=%s", spatialization.enabled, spatialization.wetLevel, spatialization.bypassKey, engine::EnvironmentTypeName(spatialization.interiorFallback), engine::EnvironmentTypeName(spatialization.exteriorFallback));
 
-			SEA_LOG("Config sends (dB): Voice3D=%.1f Voice2D=%.1f Weapons=%.1f Footsteps=%.1f Loops3D=%.1f Loops2D=%.1f "
-					"Region=%.1f Radio3D=%.1f Radio2D=%.1f Default3D=%.1f Default2D=%.1f",
-				sends.voice3D, sends.voice2D, sends.weapons, sends.footsteps, sends.loops3D, sends.loops2D, sends.region,
-				sends.radio3D, sends.radio2D, sends.default3D, sends.default2D);
+			SEA_LOG("Config sends (dB): Voice3D=%.1f Voice2D=%.1f Weapons=%.1f Footsteps=%.1f Loops3D=%.1f Loops2D=%.1f Region=%.1f Radio3D=%.1f Radio2D=%.1f Default3D=%.1f Default2D=%.1f", sends.voice3D, sends.voice2D, sends.weapons, sends.footsteps, sends.loops3D, sends.loops2D, sends.region, sends.radio3D, sends.radio2D, sends.default3D, sends.default2D);
 
 			const OcclusionSettings& occlusion = settings.occlusion;
 
-			SEA_LOG("Config occlusion: Enabled=%d Wall=%.1fdB Max=%.1fdB LFRatio=%.2f RoomRatio=%.2f MaxDistance=%.0f "
-					"MinOccluderSize=%.0f RayBudget=%d Refresh=%.2fs Attack=%.2fs Release=%.2fs BypassKey=0x%X",
-				occlusion.enabled, occlusion.wallLevel, occlusion.maxOcclusion, occlusion.lfRatio, occlusion.roomRatio,
-				occlusion.maxDistance, occlusion.minOccluderSize, occlusion.rayBudget, occlusion.refreshInterval,
-				occlusion.attackTime, occlusion.releaseTime, occlusion.bypassKey);
+			SEA_LOG("Config occlusion: Enabled=%d Wall=%.1fdB Max=%.1fdB LFRatio=%.2f RoomRatio=%.2f MaxDistance=%.0f MinOccluderSize=%.0f RayBudget=%d Refresh=%.2fs Attack=%.2fs Release=%.2fs BypassKey=0x%X", occlusion.enabled, occlusion.wallLevel, occlusion.maxOcclusion, occlusion.lfRatio, occlusion.roomRatio, occlusion.maxDistance, occlusion.minOccluderSize, occlusion.rayBudget, occlusion.refreshInterval, occlusion.attackTime, occlusion.releaseTime, occlusion.bypassKey);
 
 			const ImpactSettings& impacts = settings.impacts;
 
-			SEA_LOG("Config impacts: Deverb=%d Keep=%.2f FadeThreshold=%.1fdB MaxFadeDelay=%.3fs Decay=%.0fdB/s "
-					"RepeatLevel=%.1fdB",
-				impacts.deverb, impacts.keepFraction, impacts.fadeThreshold, impacts.maxFadeDelay,
-				impacts.decayRate, impacts.repeatRejectLevel);
+			SEA_LOG("Config impacts: Deverb=%d Keep=%.2f FadeThreshold=%.1fdB MaxFadeDelay=%.3fs Decay=%.0fdB/s RepeatLevel=%.1fdB", impacts.deverb, impacts.keepFraction, impacts.fadeThreshold, impacts.maxFadeDelay, impacts.decayRate, impacts.repeatRejectLevel);
 
-			SEA_LOG("Config impacts tail: Enabled=%d DecayFactor=%.2f ReflectionsDelay=+%.3fs DiffusionFactor=%.2f "
-					"HFRatioFactor=%.2f LateLevel=%+.1fdB Send=%.1fdB..%.1fdB Distance=%.0f..%.0f",
-				impacts.exteriorTail, impacts.tailDecayFactor, impacts.tailReflectionsDelay, impacts.tailDiffusionFactor,
-				impacts.tailHFRatioFactor, impacts.tailLateLevel, impacts.tailNearSend, impacts.tailFarSend,
-				impacts.tailNearDistance, impacts.tailFarDistance);
+			SEA_LOG("Config impacts tail: Enabled=%d DecayFactor=%.2f ReflectionsDelay=+%.3fs DiffusionFactor=%.2f HFRatioFactor=%.2f LateLevel=%+.1fdB Send=%.1fdB..%.1fdB Distance=%.0f..%.0f", impacts.exteriorTail, impacts.tailDecayFactor, impacts.tailReflectionsDelay, impacts.tailDiffusionFactor, impacts.tailHFRatioFactor, impacts.tailLateLevel, impacts.tailNearSend, impacts.tailFarSend, impacts.tailNearDistance, impacts.tailFarDistance);
 
-			SEA_LOG("Config impacts threshold shift: Enabled=%d Attack=%.2fs Sustain=%.2fs Decay=%.2fs Attenuation=%.1fdB",
-				impacts.thresholdShift, impacts.thresholdShiftAttack, impacts.thresholdShiftSustain,
-				impacts.thresholdShiftDecay, impacts.thresholdShiftAttenuation);
+			SEA_LOG("Config impacts threshold shift: Enabled=%d Attack=%.2fs Sustain=%.2fs Decay=%.2fs Attenuation=%.1fdB", impacts.thresholdShift, impacts.thresholdShiftAttack, impacts.thresholdShiftSustain, impacts.thresholdShiftDecay, impacts.thresholdShiftAttenuation);
 
 			SEA_LOG("Config vocals: Enabled=%d HolotapeFilter=%d", settings.vocals.enabled, settings.vocals.holotapeFilter);
-			SEA_LOG("Config fixes: OpenCloseSounds=%d HolotapeDurationOffset=%+.1fs",
-				settings.fixes.openCloseSounds, settings.fixes.holotapeDurationOffset);
+			SEA_LOG("Config fixes: OpenCloseSounds=%d HolotapeDurationOffset=%+.1fs", settings.fixes.openCloseSounds, settings.fixes.holotapeDurationOffset);
 
 			const DebugSettings& debug = settings.debug;
 			const char* forceEnvironmentName = "off";
@@ -332,10 +310,7 @@ namespace sea::config {
 				forceEnvironmentName = engine::EnvironmentTypeName(debug.forceEnvironment);
 			}
 
-			SEA_LOG("Config debug: ReloadKey=0x%X Force=%s Readback=%u LogSoundPlay=%d LogSoundEnvironment=%d "
-					"LayoutProbeCount=%u DeferEaxSets=%d LogRouteTiming=%d LogVoiceCover=%d LogGunshots=%d",
-				debug.reloadKey, forceEnvironmentName, debug.readbackCount, debug.logSoundPlay, debug.logSoundEnvironment,
-				debug.layoutProbeCount, debug.deferEaxSets, debug.logRouteTiming, debug.logVoiceCover, debug.logGunshots);
+			SEA_LOG("Config debug: ReloadKey=0x%X Force=%s Readback=%u LogSoundPlay=%d LogSoundEnvironment=%d NumberOfLayoutProbes=%u DeferEaxSets=%d LogRouteTiming=%d LogVoiceCover=%d LogGunshots=%d", debug.reloadKey, forceEnvironmentName, debug.numberOfReadbacks, debug.logSoundPlay, debug.logSoundEnvironment, debug.numberOfLayoutProbes, debug.deferEaxSets, debug.logRouteTiming, debug.logVoiceCover, debug.logGunshots);
 
 			char layerText[64] = "";
 			std::size_t layerTextLength = 0;
@@ -350,11 +325,7 @@ namespace sea::config {
 				layerTextLength += written;
 			}
 
-			SEA_LOG("Config occlusion probes: RayProbeKey=0x%X Layers=[%s ] Range=%.0f SoundRequests=%d SoundUpdate=%d "
-					"TestOcclusion=%d mB TestKey=0x%X Grid=%d PickThreads=%d LogOcclusion=%d Beep=%d",
-				debug.rayProbeKey, layerText, debug.rayProbeRange, debug.probeSoundRequests, debug.probeSoundUpdate,
-				debug.testOcclusion, debug.occlusionTestKey, debug.probeGrid, debug.probePickThreads, debug.logOcclusion,
-				debug.occlusionBeep);
+			SEA_LOG("Config occlusion probes: RayProbeKey=0x%X Layers=[%s ] Range=%.0f SoundRequests=%d SoundUpdate=%d TestOcclusion=%d mB TestKey=0x%X Grid=%d PickThreads=%d LogOcclusion=%d Beep=%d", debug.rayProbeKey, layerText, debug.rayProbeRange, debug.probeSoundRequests, debug.probeSoundUpdate, debug.testOcclusion, debug.occlusionTestKey, debug.probeGrid, debug.probePickThreads, debug.logOcclusion, debug.occlusionBeep);
 
 			SEA_LOG("Config cutout probe: Enabled=%d Key=0x%X", debug.probeAudioCutout, debug.audioCutoutKey);
 		}
@@ -369,13 +340,14 @@ namespace sea::config {
 			LoadDebug(iniPath, settings);
 		}
 
-		// Makes the given settings current and keeps them until exit.
-		void Publish(std::unique_ptr<Settings> settings) {
+		// Makes the given settings current.
+		void PublishSettings(std::unique_ptr<Settings> settings) {
 			g_currentSettings.store(settings.get(), std::memory_order_release);
+			// Another thread can still read the previous settings during a reload, so all settings are kept.
 			g_loadedSettings.push_back(std::move(settings));
 		}
 
-		// A setting that decides at load which hooks get installed. A reload cannot change it.
+		// A setting that only applies at load time.
 		struct LoadTimeSwitch {
 			const char* key;
 			bool previous;
@@ -405,10 +377,9 @@ namespace sea::config {
 
 	}
 
-	// Reads the INI at the given path into new settings, makes them current and logs them. A missing key keeps the default.
-	// Remembers the path for `Reload`.
+	// Loads settings from the config at the given path.
 	//
-	// Thread: Main (load time only)
+	// Thread: Main
 	void Load(const std::string& iniPath) {
 		g_iniPath = iniPath;
 
@@ -417,12 +388,10 @@ namespace sea::config {
 
 		SEA_LOG("Config loaded from '%s'.", g_iniPath.c_str());
 		LogSettings(*settings);
-		Publish(std::move(settings));
+		PublishSettings(std::move(settings));
 	}
 
-	// Reads the INI from `Load` again into new settings, makes them current and logs them.
-	// Values read on use apply at once. Reverb presets apply on the next sound.
-	// Load-time switches keep their effect until a restart. Each changed one is logged.
+	// Reloads settings from the config.
 	//
 	// Thread: Main
 	void Reload() {
@@ -430,12 +399,14 @@ namespace sea::config {
 		ReadSettings(g_iniPath.c_str(), *settings);
 
 		SEA_LOG("Config reloaded from '%s'.", g_iniPath.c_str());
+		// Hooks are only installed at load time, so a changed load-time switch needs a restart.
 		LogLoadTimeChanges(Get(), *settings);
 		LogSettings(*settings);
-		Publish(std::move(settings));
+		PublishSettings(std::move(settings));
 	}
 
-	// Returns the current settings. A reload replaces them, but the returned settings stay valid until exit.
+	// Returns the current settings.
+	// Returned settings stay valid until exit, also after a reload.
 	//
 	// Thread: Any
 	const Settings& Get() {
@@ -444,14 +415,17 @@ namespace sea::config {
 
 	namespace {
 
-		// Editor IDs without a form listed in the log, per list.
+		// Maximum number of missing editor ids logged per list.
 		constexpr std::size_t kMaxLoggedMissing = 16;
 
-		// Reads editor ids of a section in a list file next to the main INI.
-		// One editor id per line. Text after `;`, `#` or `=` is ignored.
+		// Reads editor ids from a section of a config file.
 		std::vector<std::string> ReadObjectList(const char* fileName, const char* section) {
 			const std::size_t directoryEnd = g_iniPath.find_last_of("\\/");
-			const std::string listPath = (directoryEnd == std::string::npos ? std::string() : g_iniPath.substr(0, directoryEnd + 1)) + fileName;
+			std::string listPath = fileName;
+
+			if (directoryEnd != std::string::npos) {
+				listPath = g_iniPath.substr(0, directoryEnd + 1) + fileName;
+			}
 
 			std::vector<char> buffer(32767);
 			const DWORD length = GetPrivateProfileSectionA(section, buffer.data(), static_cast<DWORD>(buffer.size()), listPath.c_str());
@@ -460,6 +434,7 @@ namespace sea::config {
 
 			for (const char* line = buffer.data(); line < buffer.data() + length && *line; line += std::strlen(line) + 1) {
 				std::string entry(line);
+				// Text after `;`, `#`, or `=` is ignored.
 				entry = entry.substr(0, entry.find_first_of(";#="));
 
 				const std::size_t first = entry.find_first_not_of(" \t");
@@ -475,7 +450,7 @@ namespace sea::config {
 
 	}
 
-	// Reads editor ids of a section in a list file and resolves them to form ids.
+	// Resolves editor ids from a section of a config file to form ids.
 	//
 	// Thread: Main
 	std::unordered_set<std::uint32_t> ResolveObjectList(const char* fileName, const char* section) {
@@ -484,10 +459,10 @@ namespace sea::config {
 		std::size_t numberOfMissing = 0;
 
 		for (const std::string& editorId : editorIds) {
-			void* form = engine::GetFormByEditorID(editorId.c_str());
+			void* form = engine::GetFormByEditorId(editorId.c_str());
 
 			if (form) {
-				formIds.insert(engine::GetFormID(form));
+				formIds.insert(engine::GetFormId(form));
 				continue;
 			}
 

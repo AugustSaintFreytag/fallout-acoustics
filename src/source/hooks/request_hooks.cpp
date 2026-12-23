@@ -65,7 +65,7 @@ namespace sea::hooks {
 			}
 		}
 
-		// Reports a sound request to probes and calls through.
+		// Hooks play requests for sounds.
 		bool __fastcall Hook_Play(void* handle, void* /*edx*/, bool loop) {
 			// Return address must be read in the hook itself, as the detour jumps into the hooked function.
 			const auto caller = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
@@ -106,14 +106,14 @@ namespace sea::hooks {
 			g_originalSetObjectToFollow(handle, object);
 		}
 
-		// Reports a position request queued through `BSAudioManager`.
+		// Hooks position requests through `BSAudioManager`.
 		bool __fastcall Hook_ManagerSetPosition(void* manager, void* /*edx*/, std::uint32_t soundId, float x, float y, float z) {
 			ReportRequest(soundId, debug::SoundRequest::SetPosition, reinterpret_cast<std::uintptr_t>(_ReturnAddress()));
 
 			return g_originalManagerSetPosition(manager, soundId, x, y, z);
 		}
 
-		// Reports each cache lookup to the cutout probe and returns the cached sound.
+		// Hooks lookups in the audio cache.
 		void* __fastcall Hook_GetFromCache(void* manager, void* /*edx*/, std::uint32_t soundHash, std::uint32_t directoryHash, std::uint32_t typeFlags) {
 			void* cachedSound = g_originalGetFromCache(manager, soundHash, directoryHash, typeFlags);
 			debug::OnCacheLookup(typeFlags, cachedSound != nullptr);
@@ -137,13 +137,11 @@ namespace sea::hooks {
 				moduleName = mem::ModuleNameAt(jumpTarget, modulePath, sizeof(modulePath));
 			}
 
-			SEA_LOG("Error: Point '%s' at %08X has unexpected code %02X %02X %02X %02X %02X %02X %02X "
-					"(jump target %08X in %s). Another loaded plugin may have patched the same location.",
-				name, static_cast<unsigned>(address), code[0], code[1], code[2], code[3], code[4], code[5], code[6],
-				static_cast<unsigned>(jumpTarget), moduleName);
+			SEA_LOG("Error: Point '%s' at %08X has unexpected code %02X %02X %02X %02X %02X %02X %02X (jump target %08X in %s). Another loaded plugin may have patched the same location.", name, static_cast<unsigned>(address), code[0], code[1], code[2], code[3], code[4], code[5], code[6], static_cast<unsigned>(jumpTarget), moduleName);
 		}
 
-		// Detours a function that starts with given prologue. Returns the trampoline or `nullptr`.
+		// Redirects a function with the given prologue to a hook.
+		// Returns the trampoline, or null if the prologue differs.
 		void* Detour(std::uintptr_t address, const std::uint8_t* prologue, std::size_t prologueLength, void* hook, const char* name) {
 			void* trampoline = mem::DetourFunction(address, prologue, prologueLength, hook);
 
@@ -153,6 +151,7 @@ namespace sea::hooks {
 			}
 
 			SEA_LOG("Hooks: %s %08X -> %p (trampoline %p)", name, static_cast<unsigned>(address), hook, trampoline);
+
 			return trampoline;
 		}
 
@@ -162,8 +161,8 @@ namespace sea::hooks {
 
 	}
 
-	// Detours sound request and audio cache lookup functions for the enabled probes.
-	// Returns false if a function has unexpected code.
+	// Installs hooks for sound requests and audio cache lookups.
+	// Returns false if a hook failed.
 	//
 	// Thread: Main
 	bool InstallRequestHooks() {
@@ -180,20 +179,13 @@ namespace sea::hooks {
 			cacheHookInstalled = g_originalGetFromCache != nullptr;
 		}
 
-		g_originalPlay = static_cast<PlayFn>(
-			DetourHandle(engine::kSoundHandle_Play, reinterpret_cast<void*>(&Hook_Play), "BSSoundHandle::Play"));
-		g_originalPlayAfter = static_cast<PlayAfterFn>(
-			DetourHandle(engine::kSoundHandle_PlayAfter, reinterpret_cast<void*>(&Hook_PlayAfter), "BSSoundHandle::PlayAfter"));
-		g_originalSetPosition = static_cast<SetPositionFn>(
-			DetourHandle(engine::kSoundHandle_SetPosition, reinterpret_cast<void*>(&Hook_SetPosition), "BSSoundHandle::SetPosition"));
-		g_originalFadeInPlay = static_cast<FadeInPlayFn>(
-			DetourHandle(engine::kSoundHandle_FadeInPlay, reinterpret_cast<void*>(&Hook_FadeInPlay), "BSSoundHandle::FadeInPlay"));
-		g_originalSetObjectToFollow = static_cast<SetObjectToFollowFn>(DetourHandle(engine::kSoundHandle_SetObjectToFollow,
-			reinterpret_cast<void*>(&Hook_SetObjectToFollow), "BSSoundHandle::SetObjectToFollow"));
+		g_originalPlay = static_cast<PlayFn>(DetourHandle(engine::kSoundHandle_Play, reinterpret_cast<void*>(&Hook_Play), "BSSoundHandle::Play"));
+		g_originalPlayAfter = static_cast<PlayAfterFn>(DetourHandle(engine::kSoundHandle_PlayAfter, reinterpret_cast<void*>(&Hook_PlayAfter), "BSSoundHandle::PlayAfter"));
+		g_originalSetPosition = static_cast<SetPositionFn>(DetourHandle(engine::kSoundHandle_SetPosition, reinterpret_cast<void*>(&Hook_SetPosition), "BSSoundHandle::SetPosition"));
+		g_originalFadeInPlay = static_cast<FadeInPlayFn>(DetourHandle(engine::kSoundHandle_FadeInPlay, reinterpret_cast<void*>(&Hook_FadeInPlay), "BSSoundHandle::FadeInPlay"));
+		g_originalSetObjectToFollow = static_cast<SetObjectToFollowFn>(DetourHandle(engine::kSoundHandle_SetObjectToFollow, reinterpret_cast<void*>(&Hook_SetObjectToFollow), "BSSoundHandle::SetObjectToFollow"));
 
-		g_originalManagerSetPosition = static_cast<ManagerSetPositionFn>(Detour(engine::kAudioManager_SetPosition,
-			kManagerSetPositionPrologue, sizeof(kManagerSetPositionPrologue), reinterpret_cast<void*>(&Hook_ManagerSetPosition),
-			"BSAudioManager::SetPosition"));
+		g_originalManagerSetPosition = static_cast<ManagerSetPositionFn>(Detour(engine::kAudioManager_SetPosition, kManagerSetPositionPrologue, sizeof(kManagerSetPositionPrologue), reinterpret_cast<void*>(&Hook_ManagerSetPosition), "BSAudioManager::SetPosition"));
 
 		// One of the two position hooks is enough.
 		const bool hasPositionHook = g_originalSetPosition || g_originalManagerSetPosition;

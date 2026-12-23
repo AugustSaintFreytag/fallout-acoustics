@@ -33,21 +33,21 @@ namespace sea::reverb {
 
 		struct ShiftedSound {
 			float sourceLevel = 0.0f;  // dB, from `[Sources]`
-			LONG appliedMb = 0;
+			LONG appliedMillibels = 0;
 			std::int64_t lastUpdateTime = 0;
 		};
 
-		std::unordered_map<std::uint32_t, ShiftedSound> g_sounds;  // Sound ID -> state
-		
+		std::unordered_map<std::uint32_t, ShiftedSound> g_sounds;  // Sound id -> state
+
 		std::int64_t g_lastActiveTime = 0;
-		
+
 		float g_shift = 0.0f;  // dB, [fThresholdShiftAttenuation, 0]
 
 		double MillisecondsBetween(std::int64_t earlier, std::int64_t later) {
 			return timing::TicksToMilliseconds(static_cast<double>(later - earlier));
 		}
 
-		// Checks if the given sound should receive attenuation from a treshold shift.
+		// Checks if the given sound is affected by the threshold shift.
 		bool IsShiftedSound(void* gameSound) {
 			const std::uint32_t soundFlags = Field<std::uint32_t>(gameSound, engine::kSound_TypeFlags);
 
@@ -60,7 +60,7 @@ namespace sea::reverb {
 			return engine::ClassifyGunfirePath(path) != engine::GunfireKind::None || engine::IsExplosionPath(path);
 		}
 
-		// Advances the threshold shift for all impact sounds, depending on time since last hit.
+		// Advances the threshold shift to the given time.
 		void AdvanceShift(std::int64_t now) {
 			const config::ImpactSettings& settings = config::Get().impacts;
 			const float attenuation = settings.thresholdShiftAttenuation;
@@ -80,9 +80,9 @@ namespace sea::reverb {
 				return;
 			}
 
-			const double decayMs = timeElapsed - settings.thresholdShiftSustain * 1000.0;
+			const double decayMilliseconds = timeElapsed - settings.thresholdShiftSustain * 1000.0;
 
-			if (decayMs <= 0.0) {
+			if (decayMilliseconds <= 0.0) {
 				g_shift = std::max(g_shift, attenuation);
 				return;
 			}
@@ -92,7 +92,7 @@ namespace sea::reverb {
 				return;
 			}
 
-			const float step = -attenuation * static_cast<float>(decayMs / 1000.0) / settings.thresholdShiftDecay;
+			const float step = -attenuation * static_cast<float>(decayMilliseconds / 1000.0) / settings.thresholdShiftDecay;
 			g_shift = std::clamp(g_shift + step, attenuation, 0.0f);
 		}
 
@@ -107,7 +107,7 @@ namespace sea::reverb {
 			}
 		}
 
-		// Sets the direct and room level of a sound's buffer.
+		// Sets direct and room level of a sound. Returns true on success.
 		bool SetLevel(void* gameSound, LONG millibels) {
 			const std::uint32_t buffer = Field<std::uint32_t>(gameSound, engine::kWin32Sound_Buffer);
 
@@ -116,17 +116,14 @@ namespace sea::reverb {
 			}
 
 			IKsPropertySet* propertySet = nullptr;
-			const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet,
-				reinterpret_cast<void**>(&propertySet));
+			const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet, reinterpret_cast<void**>(&propertySet));
 
 			if (FAILED(result) || !propertySet) {
 				return false;
 			}
 
-			const bool directSet = eax::SetProperty(propertySet, eax::kSource, eax::kSource_Direct, &millibels, sizeof(millibels),
-				"direct level (threshold shift)");
-			const bool roomSet = eax::SetProperty(propertySet, eax::kSource, eax::kSource_Room, &millibels, sizeof(millibels),
-				"room level (threshold shift)");
+			const bool directSet = eax::SetProperty(propertySet, eax::kSource, eax::kSource_Direct, &millibels, sizeof(millibels), "direct level (threshold shift)");
+			const bool roomSet = eax::SetProperty(propertySet, eax::kSource, eax::kSource_Room, &millibels, sizeof(millibels), "room level (threshold shift)");
 
 			propertySet->Release();
 
@@ -135,8 +132,8 @@ namespace sea::reverb {
 
 	}
 
-	// Starts tracking a shifted sound and moves the shift for its play.
-	// Returns the given source level plus the current shift in dB for a shifted sound.
+	// Starts tracking a shifted sound.
+	// Returns the shifted source level in dB, or none for other sounds.
 	//
 	// Thread: Audio
 	std::optional<float> OnThresholdShiftPlay(void* gameSound, float sourceLevel) {
@@ -155,7 +152,7 @@ namespace sea::reverb {
 		return level;
 	}
 
-	// Moves the shift for a playing tracked impact sound and sets the sound's level.
+	// Updates the level of a playing shifted sound.
 	//
 	// Thread: Audio
 	void OnThresholdShiftUpdate(void* gameSound) {
@@ -175,20 +172,20 @@ namespace sea::reverb {
 		ShiftedSound& sound = entry->second;
 		sound.lastUpdateTime = now;
 
-		const LONG desiredMb = eax::SourceLevelToMillibels(sound.sourceLevel + g_shift);
+		const LONG desiredMillibels = eax::SourceLevelToMillibels(sound.sourceLevel + g_shift);
 		const float attenuation = config::Get().impacts.thresholdShiftAttenuation;
 		const bool reachedEnd = (g_shift == 0.0f) || (g_shift == attenuation);
 
-		if (desiredMb == sound.appliedMb) {
+		if (desiredMillibels == sound.appliedMillibels) {
 			return;
 		}
 
-		if (!reachedEnd && std::labs(desiredMb - sound.appliedMb) < kMinStepVolume) {
+		if (!reachedEnd && std::labs(desiredMillibels - sound.appliedMillibels) < kMinStepVolume) {
 			return;
 		}
 
-		if (SetLevel(gameSound, desiredMb)) {
-			sound.appliedMb = desiredMb;
+		if (SetLevel(gameSound, desiredMillibels)) {
+			sound.appliedMillibels = desiredMillibels;
 		}
 	}
 

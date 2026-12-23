@@ -80,8 +80,8 @@ namespace sea::hooks {
 			const config::Settings& settings = config::Get();
 
 			return (
-				settings.occlusion.enabled || 
-				settings.impacts.thresholdShift || 
+				settings.occlusion.enabled ||
+				settings.impacts.thresholdShift ||
 				settings.debug.probeSoundUpdate ||
 				settings.debug.testOcclusion != 0);
 		}
@@ -100,17 +100,14 @@ namespace sea::hooks {
 
 	}
 
-	// Patches `Play` in the `BSWin32GameSound` vtable. Also patches `Update` and `SetEnvironmentType` where settings need them.
-	// Returns false if a patch failed.
+	// Installs hooks for sound playback, sound updates, and environment changes.
+	// Returns false if a hook failed.
 	//
-	// Called once from `NVSEPlugin_Load` after `config::Load`.
-	//
-	// Thread: Main (load time only)
+	// Thread: Main
 	bool InstallSoundHooks() {
 		g_originalPlay = static_cast<PlayFn>(PatchSoundVtable(engine::kSoundVtbl_Play, reinterpret_cast<void*>(&Hook_Play)));
 
-		SEA_LOG("Hooks: BSWin32GameSound::Play %p -> %p, dsound.dll %08X..%08X", g_originalPlay, &Hook_Play,
-			static_cast<unsigned>(audio::DSoundBegin()), static_cast<unsigned>(audio::DSoundEnd()));
+		SEA_LOG("Hooks: BSWin32GameSound::Play %p -> %p, dsound.dll %08X..%08X", g_originalPlay, &Hook_Play, static_cast<unsigned>(audio::DSoundBegin()), static_cast<unsigned>(audio::DSoundEnd()));
 
 		if (!g_originalPlay) {
 			return false;
@@ -126,13 +123,12 @@ namespace sea::hooks {
 			}
 		}
 
-		// The `SetEnvironmentType` hook only logs. Install it only for `[Debug] bLogSoundEnvironment`.
+		// If environment changes are not logged, the `SetEnvironmentType` hook is not needed.
 		if (!config::Get().debug.logSoundEnvironment) {
 			return true;
 		}
 
-		g_originalSetEnvironmentType = static_cast<SetEnvironmentTypeFn>(
-			PatchSoundVtable(engine::kSoundVtbl_SetEnvironmentType, reinterpret_cast<void*>(&Hook_SetEnvironmentType)));
+		g_originalSetEnvironmentType = static_cast<SetEnvironmentTypeFn>(PatchSoundVtable(engine::kSoundVtbl_SetEnvironmentType, reinterpret_cast<void*>(&Hook_SetEnvironmentType)));
 
 		SEA_LOG("Hooks: BSWin32GameSound::SetEnvironmentType %p -> %p", g_originalSetEnvironmentType, &Hook_SetEnvironmentType);
 

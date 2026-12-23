@@ -15,9 +15,7 @@ namespace sea::effects {
 		constexpr double kResonanceQ = 1.2;
 		constexpr double kPresenceQ = 1.5;
 
-		// An effects chain of configured audio filters.
-		//
-		// A default `Biquad` filter doesn't change the signal.
+		// An effects chain of audio filters.
 		struct FilterChain {
 			Biquad lowCut;
 			Biquad resonance;
@@ -41,6 +39,7 @@ namespace sea::effects {
 			const double frequencyLimit = sampleRate * 0.45;
 			const double highCut = std::min(preset.highCutFrequency, frequencyLimit);
 
+			// A default filter does not change the signal.
 			FilterChain chain;
 
 			if (preset.lowCutFrequency > 0.0) {
@@ -69,26 +68,21 @@ namespace sea::effects {
 
 	}
 
-	// Applies preset-based audio filter for worn masks.
-	// Returns the gain applied after the filters, in dB.
+	// Applies the filters of a mask preset to interleaved 16-bit PCM.
+	// Returns the applied gain in dB.
+	double ApplyMaskFilter(std::int16_t* samples, std::size_t numberOfFrames, unsigned numberOfChannels, double sampleRate, const MaskFilterPreset& preset) {
+		double appliedGainDecibels = 0.0;
 
-	// Filter applied to interleaved 16-bit PCM. 
-	// Applies low cut, resonance, presence, high cut, and distortion.
-	// Compensates for loudness plus applied gain from selected preset.
-	double ApplyMaskFilter(std::int16_t* samples, std::size_t frameCount, unsigned channelCount, double sampleRate,
-		const MaskFilterPreset& preset) {
-		double appliedGainDb = 0.0;
-
-		if (frameCount == 0 || channelCount == 0 || sampleRate <= 0.0) {
-			return appliedGainDb;
+		if (numberOfFrames == 0 || numberOfChannels == 0 || sampleRate <= 0.0) {
+			return appliedGainDecibels;
 		}
 
-		std::vector<double> signal(frameCount);
+		std::vector<double> signal(numberOfFrames);
 
-		// Each channel is filtered on its own and keeps its own loudness.
-		for (unsigned channel = 0; channel < channelCount; ++channel) {
-			for (std::size_t frame = 0; frame < frameCount; ++frame) {
-				signal[frame] = samples[frame * channelCount + channel] / 32768.0;
+		// Each channel is filtered separately to keep the loudness of the channel.
+		for (unsigned channel = 0; channel < numberOfChannels; ++channel) {
+			for (std::size_t frame = 0; frame < numberOfFrames; ++frame) {
+				signal[frame] = samples[frame * numberOfChannels + channel] / 32768.0;
 			}
 
 			const double inputLevel = RootMeanSquare(signal);
@@ -111,14 +105,14 @@ namespace sea::effects {
 				continue;
 			}
 
-			for (std::size_t frame = 0; frame < frameCount; ++frame) {
-				samples[frame * channelCount + channel] = ToPcm16(signal[frame] * gain);
+			for (std::size_t frame = 0; frame < numberOfFrames; ++frame) {
+				samples[frame * numberOfChannels + channel] = ToPcm16(signal[frame] * gain);
 			}
 
-			appliedGainDb = GainToDecibels(gain);
+			appliedGainDecibels = GainToDecibels(gain);
 		}
 
-		return appliedGainDb;
+		return appliedGainDecibels;
 	}
 
 }

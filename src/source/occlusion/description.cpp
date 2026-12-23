@@ -17,21 +17,15 @@ namespace sea::occlusion {
 
 	std::string DescriptionForReference(void* reference) {
 		void* baseForm = engine::GetBaseForm(reference);
-		const char* editorID = engine::GetEditorID(baseForm);
+		const char* editorId = engine::GetEditorId(baseForm);
 
-		if (editorID[0] != '\0') {
-			return editorID;
+		if (editorId[0] != '\0') {
+			return editorId;
 		}
 
 		char fallbackName[32];
-		
-		std::snprintf(
-			fallbackName, 
-			sizeof(fallbackName), 
-			"%s %08X", 
-			engine::FormTypeName(engine::GetFormType(baseForm)),
-			engine::GetFormID(baseForm)
-		);
+
+		std::snprintf(fallbackName, sizeof(fallbackName), "%s %08X", engine::FormTypeName(engine::GetFormType(baseForm)), engine::GetFormId(baseForm));
 
 		return fallbackName;
 	}

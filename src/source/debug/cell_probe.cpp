@@ -17,7 +17,7 @@ namespace sea::debug {
 		void* g_lastSpace = nullptr;
 		void* g_lastCellSpace = nullptr;
 
-		// Logs an acoustic space with its environment type or "(none)".
+		// Logs an acoustic space with the environment type, or "(none)".
 		void LogSpace(const char* label, void* space) {
 			if (!space) {
 				SEA_LOG("  %-14s (none)", label);
@@ -27,16 +27,14 @@ namespace sea::debug {
 
 			const std::uint32_t environment = Field<std::uint32_t>(space, engine::kAspc_EnvironmentType);
 
-			SEA_LOG("  %-14s %08X '%s' Env=%u (%s) Interior=%u", label, engine::GetFormID(space),
-				engine::GetEditorID(space), environment, engine::EnvironmentTypeName(environment),
-				Field<std::uint8_t>(space, engine::kAspc_IsInterior));
+			SEA_LOG("  %-14s %08X '%s' Env=%u (%s) Interior=%u", label, engine::GetFormId(space), engine::GetEditorId(space), environment, engine::EnvironmentTypeName(environment), Field<std::uint8_t>(space, engine::kAspc_IsInterior));
 		}
 
 	}
 
 	// Logs the player's cell with the acoustic spaces of the cell and the engine.
 	//
-	// Thread: Main (each frame)
+	// Thread: Main
 	void PollAndLogPlayerAcoustics() {
 		void* player = engine::GetPlayer();
 
@@ -68,8 +66,7 @@ namespace sea::debug {
 			fullName = "";
 		}
 
-		SEA_LOG("[Acoustics] Cell %08X '%s' \"%s\" Interior=%u", engine::GetFormID(cell), engine::GetEditorID(cell),
-			fullName, Field<std::uint8_t>(cell, engine::kCell_Flags) & 1);
+		SEA_LOG("[Acoustics] Cell %08X '%s' \"%s\" Interior=%u", engine::GetFormId(cell), engine::GetEditorId(cell), fullName, Field<std::uint8_t>(cell, engine::kCell_Flags) & 1);
 
 		LogSpace("Cell ASPC:", engine::GetCellAcousticSpace(cell));
 		LogSpace("Engine Current:", space);
