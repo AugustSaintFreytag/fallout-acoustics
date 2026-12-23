@@ -1,32 +1,38 @@
 #include "utils/log.h"
 
+#include "utils/lockable.h"
+
 #include <Windows.h>
 
 #include <cstdarg>
 #include <cstdio>
-#include <mutex>
 
 namespace sea::log {
 
 	namespace {
 
-		std::mutex g_lock;
-		std::FILE* g_file = nullptr;
-		ULONGLONG g_startTime = 0;
+		// An open log file and the time of opening.
+		struct LogFile {
+			std::FILE* file = nullptr;
+			ULONGLONG startTime = 0;
+		};
+
+		// Thread: Any
+		Lockable<LogFile> g_logFile;
 
 	}
 
 	// Opens the log file at `path` and overwrites it. 
 	// Other processes may read it while the game runs.
 	void Open(const char* path) {
-		std::lock_guard guard(g_lock);
+		auto logFile = g_logFile.Lock();
 
-		if (g_file) {
+		if (logFile->file) {
 			return;
 		}
 
-		g_file = _fsopen(path, "w", _SH_DENYWR);
-		g_startTime = GetTickCount64();
+		logFile->file = _fsopen(path, "w", _SH_DENYWR);
+		logFile->startTime = GetTickCount64();
 	}
 
 	// Writes one line with the milliseconds since `Open` and the thread ID. 
@@ -41,14 +47,14 @@ namespace sea::log {
 		std::vsnprintf(line, sizeof(line), format, arguments);
 		va_end(arguments);
 
-		std::lock_guard guard(g_lock);
+		auto logFile = g_logFile.Lock();
 
-		if (!g_file) {
+		if (!logFile->file) {
 			return;
 		}
 
-		std::fprintf(g_file, "%8llu [%05lu] %s\n", GetTickCount64() - g_startTime, GetCurrentThreadId(), line);
-		std::fflush(g_file);
+		std::fprintf(logFile->file, "%8llu [%05lu] %s\n", GetTickCount64() - logFile->startTime, GetCurrentThreadId(), line);
+		std::fflush(logFile->file);
 	}
 
 }

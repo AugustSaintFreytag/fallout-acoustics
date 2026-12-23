@@ -1,6 +1,7 @@
 #include "debug/pick_census.h"
 
 #include "config/settings.h"
+#include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/threads.h"
 #include "utils/timing.h"
@@ -9,7 +10,6 @@
 
 #include <algorithm>
 #include <map>
-#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -25,9 +25,8 @@ namespace sea::debug {
 			std::map<std::uintptr_t, std::uint32_t> callers;  // Return address -> picks
 		};
 
-		// Thread: Any (under `g_lock`)
-		std::mutex g_lock;
-		std::map<std::uint32_t, ThreadStats> g_threads;  // Thread ID -> stats since start
+		// Thread: Any
+		Lockable<std::map<std::uint32_t, ThreadStats>> g_threads;  // Thread ID -> stats since start
 
 		// Thread: Main
 		std::int64_t g_lastSummaryTime = 0;
@@ -62,11 +61,11 @@ namespace sea::debug {
 		}
 
 		void LogSummary() {
-			std::lock_guard guard(g_lock);
+			auto threadStats = g_threads.Lock();
 
 			SEA_LOG("[Picks] Engine picks since start, per thread (main %u):", threads::MainThreadId());
 
-			for (const auto& [threadId, stats] : g_threads) {
+			for (const auto& [threadId, stats] : *threadStats) {
 				SEA_LOG("[Picks]   Thread %u (%s): %u picks", threadId, ThreadName(threadId), stats.picks);
 				LogTopCallers(stats);
 			}
@@ -81,9 +80,9 @@ namespace sea::debug {
 	void OnEnginePick(std::uintptr_t caller) {
 		const std::uint32_t threadId = GetCurrentThreadId();
 
-		std::lock_guard guard(g_lock);
+		auto threadStats = g_threads.Lock();
 
-		ThreadStats& stats = g_threads[threadId];
+		ThreadStats& stats = (*threadStats)[threadId];
 		++stats.picks;
 		++stats.callers[caller];
 	}

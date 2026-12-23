@@ -1,11 +1,11 @@
 #include "debug/route_timing.h"
 
 #include "config/settings.h"
+#include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/timing.h"
 
 #include <algorithm>
-#include <mutex>
 
 namespace sea::debug {
 
@@ -13,10 +13,15 @@ namespace sea::debug {
 
 		constexpr std::uint32_t kSummaryInterval = 500;
 
-		std::mutex g_lock;
-		std::uint32_t g_sampleCount = 0;
-		std::int64_t g_totalTicks = 0;
-		std::int64_t g_maxTicks = 0;
+		// Route durations since the last summary.
+		struct RouteTimings {
+			std::uint32_t numberOfSamples = 0;
+			std::int64_t totalTicks = 0;
+			std::int64_t maxTicks = 0;
+		};
+
+		// Thread: Any
+		Lockable<RouteTimings> g_routeTimings;
 
 	}
 
@@ -37,25 +42,23 @@ namespace sea::debug {
 
 		const std::int64_t elapsed = timing::Now() - startTime;
 
-		std::lock_guard guard(g_lock);
+		auto timings = g_routeTimings.Lock();
 
-		++g_sampleCount;
-		g_totalTicks += elapsed;
-		g_maxTicks = std::max(g_maxTicks, elapsed);
+		++timings->numberOfSamples;
+		timings->totalTicks += elapsed;
+		timings->maxTicks = std::max(timings->maxTicks, elapsed);
 
-		if (g_sampleCount < kSummaryInterval) {
+		if (timings->numberOfSamples < kSummaryInterval) {
 			return;
 		}
 
-		const double averageMicroseconds = timing::TicksToMicroseconds(static_cast<double>(g_totalTicks) / g_sampleCount);
-		const double maxMicroseconds = timing::TicksToMicroseconds(static_cast<double>(g_maxTicks));
+		const double averageMicroseconds = timing::TicksToMicroseconds(static_cast<double>(timings->totalTicks) / timings->numberOfSamples);
+		const double maxMicroseconds = timing::TicksToMicroseconds(static_cast<double>(timings->maxTicks));
 
-		SEA_LOG("[Timing] Route: %u sounds, Avg %.1f us, Max %.1f us (DeferEaxSets=%d)", g_sampleCount,
+		SEA_LOG("[Timing] Route: %u sounds, Avg %.1f us, Max %.1f us (DeferEaxSets=%d)", timings->numberOfSamples,
 			averageMicroseconds, maxMicroseconds, config::Get().debug.deferEaxSets);
 
-		g_sampleCount = 0;
-		g_totalTicks = 0;
-		g_maxTicks = 0;
+		*timings = {};
 	}
 
 }

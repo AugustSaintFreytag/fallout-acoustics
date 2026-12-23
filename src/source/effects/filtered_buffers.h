@@ -1,8 +1,9 @@
 #pragma once
 
+#include "utils/lockable.h"
+
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
 #include <unordered_map>
 
 namespace sea::effects {
@@ -14,14 +15,13 @@ namespace sea::effects {
 	struct FilteredBuffers {
 		static constexpr std::size_t kMaxTrackedBuffers = 512;
 
-		std::mutex lock;
-		std::unordered_map<std::uintptr_t, std::uint64_t> contentHashes;
+		Lockable<std::unordered_map<std::uintptr_t, std::uint64_t>> contentHashes;
 
 		bool Contains(std::uintptr_t buffer, std::uint64_t contentHash) {
-			std::lock_guard guard(lock);
-			const auto entry = contentHashes.find(buffer);
+			auto hashes = contentHashes.Lock();
+			const auto entry = hashes->find(buffer);
 
-			if (entry == contentHashes.end()) {
+			if (entry == hashes->end()) {
 				return false;
 			}
 
@@ -29,14 +29,14 @@ namespace sea::effects {
 		}
 
 		void Remember(std::uintptr_t buffer, std::uint64_t contentHash) {
-			std::lock_guard guard(lock);
+			auto hashes = contentHashes.Lock();
 
 			// Released buffers are never removed, so the map is cleared when it grows too large.
-			if (contentHashes.size() >= kMaxTrackedBuffers) {
-				contentHashes.clear();
+			if (hashes->size() >= kMaxTrackedBuffers) {
+				hashes->clear();
 			}
 
-			contentHashes[buffer] = contentHash;
+			(*hashes)[buffer] = contentHash;
 		}
 	};
 

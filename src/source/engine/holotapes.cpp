@@ -1,13 +1,13 @@
 #include "engine/holotapes.h"
 
 #include "engine/addresses.h"
+#include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/memory.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
 #include <vector>
 
 namespace sea::engine {
@@ -24,8 +24,7 @@ namespace sea::engine {
 		// Sound IDs in the holotape queue of the Pip-Boy.
 		// Thread: Main (Write)
 		// Thread: Audio (Read)
-		std::mutex g_lock;
-		std::vector<std::uint32_t> g_soundIds;
+		Lockable<std::vector<std::uint32_t>> g_soundIds;
 
 		// Thread: Main
 		std::vector<std::uint32_t> g_lastSoundIds;
@@ -80,8 +79,8 @@ namespace sea::engine {
 			SEA_LOG("[Holotape] Queue has %zu sound(s), first ID %u.", soundIds.size(), soundIds.front());
 		}
 
-		std::lock_guard guard(g_lock);
-		g_soundIds = std::move(soundIds);
+		auto queuedSoundIds = g_soundIds.Lock();
+		*queuedSoundIds = std::move(soundIds);
 	}
 
 	// Checks if the given sound is a line of the holotape that the Pip-Boy plays.
@@ -90,9 +89,9 @@ namespace sea::engine {
 	bool IsHolotapeSound(void* gameSound) {
 		const std::uint32_t soundId = Field<std::uint32_t>(gameSound, kSound_ID);
 
-		std::lock_guard guard(g_lock);
+		auto queuedSoundIds = g_soundIds.Lock();
 
-		return std::find(g_soundIds.begin(), g_soundIds.end(), soundId) != g_soundIds.end();
+		return std::find(queuedSoundIds->begin(), queuedSoundIds->end(), soundId) != queuedSoundIds->end();
 	}
 
 }

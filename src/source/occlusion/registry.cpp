@@ -1,8 +1,8 @@
 #include "occlusion/registry.h"
 
+#include "utils/lockable.h"
 #include "utils/timing.h"
 
-#include <mutex>
 #include <unordered_map>
 
 namespace sea::occlusion {
@@ -24,9 +24,8 @@ namespace sea::occlusion {
 		// Audio thread publishes positions and reads targets. Main thread reads positions and sets targets.
 		// Main thread never touches sound objects. Audio thread never touches Havok.
 		//
-		// Thread: Any (under `g_lock`)
-		std::mutex g_lock;
-		std::unordered_map<std::uint32_t, Entry> g_sounds;
+		// Thread: Any
+		Lockable<std::unordered_map<std::uint32_t, Entry>> g_sounds;
 
 	}
 
@@ -36,9 +35,9 @@ namespace sea::occlusion {
 	void PublishSound(std::uint32_t soundId, const Vector3& position, float maxDistance, const char* path) {
 		const std::int64_t now = timing::Now();
 
-		std::lock_guard guard(g_lock);
+		auto liveSounds = g_sounds.Lock();
 
-		const auto [entry, inserted] = g_sounds.try_emplace(soundId);
+		const auto [entry, inserted] = liveSounds->try_emplace(soundId);
 
 		if (inserted && path) {
 			entry->second.path = path;
@@ -53,11 +52,11 @@ namespace sea::occlusion {
 	//
 	// Thread: Audio
 	bool GetTarget(std::uint32_t soundId, std::int32_t& occlusionMb) {
-		std::lock_guard guard(g_lock);
+		auto liveSounds = g_sounds.Lock();
 
-		const auto entry = g_sounds.find(soundId);
+		const auto entry = liveSounds->find(soundId);
 
-		if (entry == g_sounds.end() || !entry->second.hasTarget) {
+		if (entry == liveSounds->end() || !entry->second.hasTarget) {
 			return false;
 		}
 
@@ -73,15 +72,15 @@ namespace sea::occlusion {
 		const std::int64_t now = timing::Now();
 		std::vector<LiveSound> sounds;
 
-		std::lock_guard guard(g_lock);
+		auto liveSounds = g_sounds.Lock();
 
-		sounds.reserve(g_sounds.size());
+		sounds.reserve(liveSounds->size());
 
-		for (auto entry = g_sounds.begin(); entry != g_sounds.end();) {
+		for (auto entry = liveSounds->begin(); entry != liveSounds->end();) {
 			const double ageMs = timing::TicksToMilliseconds(static_cast<double>(now - entry->second.lastPublished));
 
 			if (ageMs > kExpiryMs) {
-				entry = g_sounds.erase(entry);
+				entry = liveSounds->erase(entry);
 				continue;
 			}
 
@@ -96,11 +95,11 @@ namespace sea::occlusion {
 	//
 	// Thread: Main
 	void SetTarget(std::uint32_t soundId, std::int32_t occlusionMb) {
-		std::lock_guard guard(g_lock);
+		auto liveSounds = g_sounds.Lock();
 
-		const auto entry = g_sounds.find(soundId);
+		const auto entry = liveSounds->find(soundId);
 
-		if (entry == g_sounds.end()) {
+		if (entry == liveSounds->end()) {
 			return;
 		}
 
@@ -112,11 +111,11 @@ namespace sea::occlusion {
 	//
 	// Thread: Main
 	std::string GetPath(std::uint32_t soundId) {
-		std::lock_guard guard(g_lock);
+		auto liveSounds = g_sounds.Lock();
 
-		const auto entry = g_sounds.find(soundId);
+		const auto entry = liveSounds->find(soundId);
 
-		if (entry == g_sounds.end()) {
+		if (entry == liveSounds->end()) {
 			return {};
 		}
 

@@ -6,11 +6,11 @@
 #include "engine/objects.h"
 #include "engine/scene.h"
 #include "reverb/presets.h"
+#include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/memory.h"
 
 #include <atomic>
-#include <mutex>
 
 namespace sea::reverb {
 
@@ -29,8 +29,7 @@ namespace sea::reverb {
 		// Camera position. Game units.
 		// Thread: Main (Write)
 		// Thread: Audio (Read)
-		std::mutex g_positionLock;
-		Vector3 g_listenerPosition;
+		Lockable<Vector3> g_listenerPosition;
 
 		void UpdateListenerPosition() {
 			Vector3 position;
@@ -40,8 +39,8 @@ namespace sea::reverb {
 				return;
 			}
 
-			std::lock_guard guard(g_positionLock);
-			g_listenerPosition = position;
+			auto listenerPosition = g_listenerPosition.Lock();
+			*listenerPosition = position;
 		}
 
 		// Thread: Main
@@ -129,9 +128,9 @@ namespace sea::reverb {
 	//
 	// Thread: Any
 	Vector3 GetListenerPosition() {
-		std::lock_guard guard(g_positionLock);
+		auto listenerPosition = g_listenerPosition.Lock();
 
-		return g_listenerPosition;
+		return *listenerPosition;
 	}
 
 }

@@ -4,6 +4,7 @@
 #include "engine/addresses.h"
 #include "engine/objects.h"
 #include "engine/sound_flags.h"
+#include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/memory.h"
 #include "utils/threads.h"
@@ -13,7 +14,6 @@
 #include <Windows.h>
 
 #include <algorithm>
-#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -33,15 +33,19 @@ namespace sea::debug {
 			double maxMs = 0.0;
 		};
 
-		// Thread: Any (under `g_lock`)
-		std::mutex g_lock;
-		std::int64_t g_summaryStartTime = 0;
-		std::uint32_t g_callCount = 0;
-		std::unordered_map<std::uint32_t, std::uint32_t> g_callsPerThread;
-		std::unordered_map<std::uint32_t, std::int64_t> g_lastUpdateTime;  // Sound ID -> time
-		std::unordered_set<std::uint32_t> g_soundsInSummary;
-		IntervalStats g_intervals;
-		std::size_t g_samplesLogged = 0;
+		// Records of sound updates per thread and per sound.
+		struct UpdateRecords {
+			std::int64_t summaryStartTime = 0;
+			std::uint32_t numberOfCalls = 0;
+			std::unordered_map<std::uint32_t, std::uint32_t> callsPerThread;
+			std::unordered_map<std::uint32_t, std::int64_t> lastUpdateTime;  // Sound ID -> time
+			std::unordered_set<std::uint32_t> soundsInSummary;
+			IntervalStats intervals;
+			std::size_t numberOfSamplesLogged = 0;
+		};
+
+		// Thread: Any
+		Lockable<UpdateRecords> g_updateRecords;
 
 		const char* ThreadName(std::uint32_t threadId) {
 			if (threadId == threads::AudioThreadId()) {
@@ -69,28 +73,28 @@ namespace sea::debug {
 				&Field<char>(sound, engine::kSound_FilePath));
 		}
 
-		void LogSummary(double elapsedMs) {
+		void LogSummary(const UpdateRecords& records, double elapsedMs) {
 			double averageIntervalMs = 0.0;
 
-			if (g_intervals.count > 0) {
-				averageIntervalMs = g_intervals.totalMs / g_intervals.count;
+			if (records.intervals.count > 0) {
+				averageIntervalMs = records.intervals.totalMs / records.intervals.count;
 			}
 
 			SEA_LOG("[Update] %.1f s: %u calls for %zu sounds, interval per sound avg %.1f ms, max %.1f ms", elapsedMs / 1000.0,
-				g_callCount, g_soundsInSummary.size(), averageIntervalMs, g_intervals.maxMs);
+				records.numberOfCalls, records.soundsInSummary.size(), averageIntervalMs, records.intervals.maxMs);
 
-			for (const auto& [threadId, count] : g_callsPerThread) {
+			for (const auto& [threadId, count] : records.callsPerThread) {
 				SEA_LOG("[Update]   Thread %u (%s): %u calls", threadId, ThreadName(threadId), count);
 			}
 		}
 
-		void ResetSummary(std::int64_t now) {
-			g_summaryStartTime = now;
-			g_callCount = 0;
-			g_callsPerThread.clear();
-			g_soundsInSummary.clear();
-			g_intervals = {};
-			g_samplesLogged = 0;
+		void ResetSummary(UpdateRecords& records, std::int64_t now) {
+			records.summaryStartTime = now;
+			records.numberOfCalls = 0;
+			records.callsPerThread.clear();
+			records.soundsInSummary.clear();
+			records.intervals = {};
+			records.numberOfSamplesLogged = 0;
 		}
 
 	}
@@ -108,47 +112,47 @@ namespace sea::debug {
 		const std::uint32_t flags = Field<std::uint32_t>(sound, engine::kSound_TypeFlags);
 		const std::int64_t now = timing::Now();
 
-		std::lock_guard guard(g_lock);
+		auto records = g_updateRecords.Lock();
 
-		if (g_summaryStartTime == 0) {
-			ResetSummary(now);
+		if (records->summaryStartTime == 0) {
+			ResetSummary(*records, now);
 		}
 
-		++g_callCount;
-		++g_callsPerThread[GetCurrentThreadId()];
+		++records->numberOfCalls;
+		++records->callsPerThread[GetCurrentThreadId()];
 
-		const bool firstUpdateInPeriod = g_soundsInSummary.insert(soundId).second;
+		const bool firstUpdateInPeriod = records->soundsInSummary.insert(soundId).second;
 
 		// Sample the first 3D sounds of each summary period.
-		if (firstUpdateInPeriod && (flags & engine::kSound_3D) && g_samplesLogged < kSamplesPerSummary) {
+		if (firstUpdateInPeriod && (flags & engine::kSound_3D) && records->numberOfSamplesLogged < kSamplesPerSummary) {
 			LogSample(sound, soundId, flags);
-			++g_samplesLogged;
+			++records->numberOfSamplesLogged;
 		}
 
-		if (g_lastUpdateTime.size() >= kMaxTrackedSounds) {
-			g_lastUpdateTime.clear();
+		if (records->lastUpdateTime.size() >= kMaxTrackedSounds) {
+			records->lastUpdateTime.clear();
 		}
 
-		const auto previous = g_lastUpdateTime.find(soundId);
+		const auto previous = records->lastUpdateTime.find(soundId);
 
-		if (previous != g_lastUpdateTime.end()) {
+		if (previous != records->lastUpdateTime.end()) {
 			const double intervalMs = timing::TicksToMilliseconds(static_cast<double>(now - previous->second));
 
-			++g_intervals.count;
-			g_intervals.totalMs += intervalMs;
-			g_intervals.maxMs = std::max(g_intervals.maxMs, intervalMs);
+			++records->intervals.count;
+			records->intervals.totalMs += intervalMs;
+			records->intervals.maxMs = std::max(records->intervals.maxMs, intervalMs);
 		}
 
-		g_lastUpdateTime[soundId] = now;
+		records->lastUpdateTime[soundId] = now;
 
-		const double elapsedMs = timing::TicksToMilliseconds(static_cast<double>(now - g_summaryStartTime));
+		const double elapsedMs = timing::TicksToMilliseconds(static_cast<double>(now - records->summaryStartTime));
 
 		if (elapsedMs < kSummaryIntervalMs) {
 			return;
 		}
 
-		LogSummary(elapsedMs);
-		ResetSummary(now);
+		LogSummary(*records, elapsedMs);
+		ResetSummary(*records, now);
 	}
 
 }
