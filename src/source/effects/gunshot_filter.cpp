@@ -9,12 +9,12 @@
 #include "engine/sound_flags.h"
 #include "reverb/reverb.h"
 #include "utils/hash.h"
+#include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/memory.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
 #include <unordered_set>
 
 namespace sea::effects {
@@ -29,13 +29,14 @@ namespace sea::effects {
 		constexpr std::uint32_t kExcludedFlags = engine::kSound_Loop | engine::kSound_Voice | engine::kSound_Music |
 			engine::kSound_Radio | engine::kSound_SystemSound;
 
-		// Content hashes of buffers already handled, deverbed or rejected.
-		// The engine reuses buffers and can share sample memory between them. A known hash is skipped without analysis.
-		// A deverbed buffer is stored with its new content. A second deverb would shorten it again.
-		// The hashes are only valid for the parameters they were handled with.
-		std::mutex g_lock;
-		std::unordered_set<std::uint64_t> g_handledContents;
-		DeverbParameters g_handledParameters{};
+		// Content hashes of handled buffers, deverbed or rejected, with the deverb parameters used.
+		struct HandledContents {
+			std::unordered_set<std::uint64_t> contentHashes;
+			DeverbParameters parameters{};
+		};
+
+		// Thread: Any
+		Lockable<HandledContents> g_handledContents;
 
 		// Thread: Audio
 		bool g_unsupportedFormatLogged = false;
@@ -43,31 +44,32 @@ namespace sea::effects {
 		// Forgets all handled contents if the given parameters differ from the ones they were handled with.
 		// A sound rejected before a reload then gets another analysis.
 		void ForgetHandledIfChanged(const DeverbParameters& parameters) {
-			std::lock_guard guard(g_lock);
+			auto handledContents = g_handledContents.Lock();
 
-			if (parameters == g_handledParameters) {
+			// Content hashes are only valid for the deverb parameters used.
+			if (parameters == handledContents->parameters) {
 				return;
 			}
 
-			g_handledContents.clear();
-			g_handledParameters = parameters;
+			handledContents->contentHashes.clear();
+			handledContents->parameters = parameters;
 		}
 
 		bool IsHandled(std::uint64_t contentHash) {
-			std::lock_guard guard(g_lock);
+			auto handledContents = g_handledContents.Lock();
 
-			return g_handledContents.contains(contentHash);
+			return handledContents->contentHashes.contains(contentHash);
 		}
 
 		void RememberHandled(std::uint64_t contentHash) {
-			std::lock_guard guard(g_lock);
+			auto handledContents = g_handledContents.Lock();
 
 			// Hashes are never removed, so the set is cleared when it grows too large.
-			if (g_handledContents.size() >= kMaxHandledContents) {
-				g_handledContents.clear();
+			if (handledContents->contentHashes.size() >= kMaxHandledContents) {
+				handledContents->contentHashes.clear();
 			}
 
-			g_handledContents.insert(contentHash);
+			handledContents->contentHashes.insert(contentHash);
 		}
 
 		DeverbParameters ParametersFromSettings(const config::ImpactSettings& impacts) {
@@ -165,6 +167,7 @@ namespace sea::effects {
 
 		const std::uint64_t contentHash = hash::Fnv1a(lock.audio, lock.audioBytes);
 
+		// The engine reuses buffers and can share sample memory between buffers.
 		if (IsHandled(contentHash)) {
 			audio::UnlockPcmBuffer(lock);
 
@@ -175,6 +178,7 @@ namespace sea::effects {
 			static_cast<double>(lock.format.nSamplesPerSec), parameters);
 
 		if (report.result == DeverbResult::Applied) {
+			// A second deverb would shorten the deverbed sound again, so the new content is remembered.
 			RememberHandled(hash::Fnv1a(lock.audio, lock.audioBytes));
 		} else {
 			RememberHandled(contentHash);

@@ -2,6 +2,7 @@
 
 #include "config/settings.h"
 #include "engine/addresses.h"
+#include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/memory.h"
 #include "utils/threads.h"
@@ -11,7 +12,6 @@
 
 #include <algorithm>
 #include <map>
-#include <mutex>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -50,22 +50,26 @@ namespace sea::debug {
 			double maxLatencyMs = 0.0;
 		};
 
-		// Thread: Any (under `g_lock`)
-		std::mutex g_lock;
-		std::unordered_map<std::uint32_t, PendingRequest> g_pending;
-		std::map<const char*, RouteStats> g_routeStats;  // Route labels are string literals
-		std::unordered_map<std::uintptr_t, std::uint32_t> g_otherThreadCallers;
-		std::unordered_map<std::uint32_t, std::uint32_t> g_requestThreads;  // Thread ID -> play requests
-		std::uint32_t g_startedCount = 0;
-		std::int64_t g_lastSummaryTime = 0;
+		// Records of sound requests and started sounds.
+		struct RequestRecords {
+			std::unordered_map<std::uint32_t, PendingRequest> pending;
+			std::map<const char*, RouteStats> routeStats;  // Route labels are string literals
+			std::unordered_map<std::uintptr_t, std::uint32_t> otherThreadCallers;
+			std::unordered_map<std::uint32_t, std::uint32_t> requestThreads;  // Thread ID -> play requests
+			std::uint32_t numberOfStartedSounds = 0;
+			std::int64_t lastSummaryTime = 0;
+		};
+
+		// Thread: Any
+		Lockable<RequestRecords> g_requestRecords;
 
 		bool IsPlayRequest(SoundRequest request) {
 			return request == SoundRequest::Play || request == SoundRequest::PlayAfter || request == SoundRequest::FadeInPlay;
 		}
 
 		// Logs return addresses with the most sound requests from threads other than main.
-		void LogTopCallers() {
-			std::vector<std::pair<std::uintptr_t, std::uint32_t>> callers(g_otherThreadCallers.begin(), g_otherThreadCallers.end());
+		void LogTopCallers(const RequestRecords& records) {
+			std::vector<std::pair<std::uintptr_t, std::uint32_t>> callers(records.otherThreadCallers.begin(), records.otherThreadCallers.end());
 
 			std::sort(callers.begin(), callers.end(), [](const auto& left, const auto& right) {
 				return left.second > right.second;
@@ -95,11 +99,11 @@ namespace sea::debug {
 				pending.positionBeforePlay, pending.followsObject, latencyMs);
 		}
 
-		void LogSummary() {
-			SEA_LOG("[Requests] %u sounds started. Main thread %u, audio thread %u.", g_startedCount, threads::MainThreadId(),
+		void LogSummary(const RequestRecords& records) {
+			SEA_LOG("[Requests] %u sounds started. Main thread %u, audio thread %u.", records.numberOfStartedSounds, threads::MainThreadId(),
 				threads::AudioThreadId());
 
-			for (const auto& [threadId, count] : g_requestThreads) {
+			for (const auto& [threadId, count] : records.requestThreads) {
 				const char* threadName = "other";
 
 				if (threadId == threads::MainThreadId()) {
@@ -111,7 +115,7 @@ namespace sea::debug {
 				SEA_LOG("[Requests]   Thread %u (%s): %u play requests", threadId, threadName, count);
 			}
 
-			for (const auto& [route, stats] : g_routeStats) {
+			for (const auto& [route, stats] : records.routeStats) {
 				const std::uint32_t matched = stats.mainThread + stats.otherThread;
 				double averageLatencyMs = 0.0;
 
@@ -125,7 +129,7 @@ namespace sea::debug {
 					stats.positionBeforePlay, stats.followsObject, averageLatencyMs, stats.maxLatencyMs);
 			}
 
-			LogTopCallers();
+			LogTopCallers(records);
 		}
 
 	}
@@ -144,14 +148,14 @@ namespace sea::debug {
 		const bool mainThread = threads::IsMainThread();
 		const std::int64_t now = timing::Now();
 
-		std::lock_guard guard(g_lock);
+		auto records = g_requestRecords.Lock();
 
 		// Requests of sounds that never start stay in the table. Clear it when full.
-		if (g_pending.size() >= kMaxPendingRequests) {
-			g_pending.clear();
+		if (records->pending.size() >= kMaxPendingRequests) {
+			records->pending.clear();
 		}
 
-		PendingRequest& pending = g_pending[soundId];
+		PendingRequest& pending = records->pending[soundId];
 
 		if (request == SoundRequest::SetPosition) {
 			if (pending.playTime == 0) {
@@ -178,10 +182,10 @@ namespace sea::debug {
 		pending.kind = request;
 		pending.caller = caller;
 
-		++g_requestThreads[threadId];
+		++records->requestThreads[threadId];
 
 		if (!mainThread) {
-			++g_otherThreadCallers[caller];
+			++records->otherThreadCallers[caller];
 		}
 	}
 
@@ -198,15 +202,15 @@ namespace sea::debug {
 		const std::uint32_t soundId = Field<std::uint32_t>(sound, engine::kSound_ID);
 		const std::int64_t now = timing::Now();
 
-		std::lock_guard guard(g_lock);
+		auto records = g_requestRecords.Lock();
 
-		RouteStats& stats = g_routeStats[route];
+		RouteStats& stats = records->routeStats[route];
 		++stats.started;
-		++g_startedCount;
+		++records->numberOfStartedSounds;
 
-		const auto entry = g_pending.find(soundId);
+		const auto entry = records->pending.find(soundId);
 
-		if (entry == g_pending.end() || entry->second.playTime == 0) {
+		if (entry == records->pending.end() || entry->second.playTime == 0) {
 			++stats.unmatched;
 		} else {
 			const PendingRequest& pending = entry->second;
@@ -238,19 +242,19 @@ namespace sea::debug {
 			}
 		}
 
-		if (entry != g_pending.end()) {
-			g_pending.erase(entry);
+		if (entry != records->pending.end()) {
+			records->pending.erase(entry);
 		}
 
-		if (g_lastSummaryTime == 0) {
-			g_lastSummaryTime = now;
+		if (records->lastSummaryTime == 0) {
+			records->lastSummaryTime = now;
 		}
 
-		const double msSinceSummary = timing::TicksToMilliseconds(static_cast<double>(now - g_lastSummaryTime));
+		const double msSinceSummary = timing::TicksToMilliseconds(static_cast<double>(now - records->lastSummaryTime));
 
-		if (g_startedCount % kSummaryInterval == 0 || msSinceSummary >= kSummaryIntervalMs) {
-			LogSummary();
-			g_lastSummaryTime = now;
+		if (records->numberOfStartedSounds % kSummaryInterval == 0 || msSinceSummary >= kSummaryIntervalMs) {
+			LogSummary(*records);
+			records->lastSummaryTime = now;
 		}
 	}
 

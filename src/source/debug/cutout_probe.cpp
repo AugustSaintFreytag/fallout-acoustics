@@ -5,6 +5,7 @@
 #include "engine/objects.h"
 #include "engine/sound_flags.h"
 #include "engine/ui.h"
+#include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/memory.h"
 #include "utils/timing.h"
@@ -12,7 +13,6 @@
 #include <Windows.h>
 
 #include <cstring>
-#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -97,14 +97,18 @@ namespace sea::debug {
 			MapSound stuck[kMaxListedSounds];
 		};
 
+		// Records of requested, started, and lost sounds.
+		struct CutoutRecords {
+			std::unordered_map<std::uint32_t, PendingRequest> pending;
+			std::unordered_set<std::uint32_t> startedIds;
+			std::unordered_map<std::uintptr_t, std::uint32_t> invalidRequestCallers;
+			RecentStart recentStarts[kNumberOfRecentStarts];
+			std::size_t nextRecentStart = 0;
+			WindowStats window;
+		};
+
 		// Thread: Any
-		std::mutex g_lock;
-		std::unordered_map<std::uint32_t, PendingRequest> g_pending;
-		std::unordered_set<std::uint32_t> g_startedIds; 
-		std::unordered_map<std::uintptr_t, std::uint32_t> g_invalidRequestCallers;
-		RecentStart g_recentStarts[kNumberOfRecentStarts];
-		std::size_t g_nextRecentStart = 0;
-		WindowStats g_window;
+		Lockable<CutoutRecords> g_cutoutRecords;
 
 		// Thread: Main
 		std::int64_t g_lastScanTime = 0;
@@ -331,12 +335,12 @@ namespace sea::debug {
 
 		// Logs the sounds that started last, oldest first.
 		//
-		// Thread: Any (under `g_lock`)
-		void LogRecentStarts(std::int64_t now) {
+		// Thread: Any
+		void LogRecentStarts(const CutoutRecords& records, std::int64_t now) {
 			SEA_LOG("[Cutout]   Last %u started sounds, oldest first:", static_cast<unsigned>(kNumberOfRecentStarts));
 
 			for (std::size_t offset = 0; offset < kNumberOfRecentStarts; ++offset) {
-				const RecentStart& start = g_recentStarts[(g_nextRecentStart + offset) % kNumberOfRecentStarts];
+				const RecentStart& start = records.recentStarts[(records.nextRecentStart + offset) % kNumberOfRecentStarts];
 
 				if (start.time == 0) {
 					continue;
@@ -357,9 +361,9 @@ namespace sea::debug {
 
 		// Logs callers of play requests on handles without a sound ID.
 		//
-		// Thread: Any (under `g_lock`)
-		void LogInvalidRequestCallers() {
-			for (const auto& [caller, numberOfRequests] : g_invalidRequestCallers) {
+		// Thread: Any
+		void LogInvalidRequestCallers(const CutoutRecords& records) {
+			for (const auto& [caller, numberOfRequests] : records.invalidRequestCallers) {
 				char modulePath[MAX_PATH] = "";
 				const char* moduleName = mem::ModuleNameAt(caller, modulePath, sizeof(modulePath));
 
@@ -399,9 +403,9 @@ namespace sea::debug {
 			std::vector<LostSound> lostSounds;
 
 			{
-				std::lock_guard guard(g_lock);
+				auto records = g_cutoutRecords.Lock();
 
-				for (auto entry = g_pending.begin(); entry != g_pending.end();) {
+				for (auto entry = records->pending.begin(); entry != records->pending.end();) {
 					const double ageMilliseconds = MillisecondsSince(entry->second.requestTime, now);
 
 					if (ageMilliseconds < kLostAfterMilliseconds + entry->second.delayMilliseconds) {
@@ -410,7 +414,7 @@ namespace sea::debug {
 					}
 
 					lostSounds.push_back({entry->first, entry->second});
-					entry = g_pending.erase(entry);
+					entry = records->pending.erase(entry);
 				}
 			}
 
@@ -420,19 +424,19 @@ namespace sea::debug {
 				bool logLine = false;
 
 				{
-					std::lock_guard guard(g_lock);
-					++g_window.lost;
+					auto records = g_cutoutRecords.Lock();
+					++records->window.lost;
 
 					if (!foundInSoundMap) {
-						++g_window.lostGone;
+						++records->window.lostGone;
 					} else if (sound.stateFlags & engine::kSoundState_Loading) {
-						++g_window.lostLoading;
+						++records->window.lostLoading;
 					} else {
-						++g_window.lostWaiting;
+						++records->window.lostWaiting;
 					}
 
-					if (g_window.lostLinesLogged < kMaxLostLinesPerWindow) {
-						++g_window.lostLinesLogged;
+					if (records->window.lostLinesLogged < kMaxLostLinesPerWindow) {
+						++records->window.lostLinesLogged;
 						logLine = true;
 					}
 				}
@@ -448,9 +452,9 @@ namespace sea::debug {
 			WindowStats window;
 
 			{
-				std::lock_guard guard(g_lock);
-				window = g_window;
-				g_window = WindowStats{};
+				auto records = g_cutoutRecords.Lock();
+				window = records->window;
+				records->window = WindowStats{};
 			}
 
 			const bool anythingWrong = window.lost > 0 || window.invalidRequests > 0 || window.failedPlays > 0;
@@ -469,9 +473,9 @@ namespace sea::debug {
 				LogManagerState("cutout", true);
 
 				{
-					std::lock_guard guard(g_lock);
-					LogRecentStarts(now);
-					LogInvalidRequestCallers();
+					auto records = g_cutoutRecords.Lock();
+					LogRecentStarts(*records, now);
+					LogInvalidRequestCallers(*records);
 				}
 
 				engine::ShowNotification("Audio cutout detected. State logged.");
@@ -536,28 +540,28 @@ namespace sea::debug {
 	void OnCutoutPlayRequested(std::uint32_t soundId, std::uint32_t delayMilliseconds, std::uintptr_t caller) {
 		const std::int64_t now = timing::Now();
 
-		std::lock_guard guard(g_lock);
+		auto records = g_cutoutRecords.Lock();
 
 		// If handle has no sound ID, the engine could not create the sound. Request is counted as invalid.
 		if (soundId == kInvalidSoundId) {
-			++g_window.invalidRequests;
-			++g_invalidRequestCallers[caller];
+			++records->window.invalidRequests;
+			++records->invalidRequestCallers[caller];
 
 			return;
 		}
 
 		// If sound is already pending or started, a repeated play request is not counted again.
-		if (g_pending.count(soundId) || g_startedIds.count(soundId)) {
+		if (records->pending.count(soundId) || records->startedIds.count(soundId)) {
 			return;
 		}
 
 		// If pending table is full, all pending requests are dropped to keep memory bounded.
-		if (g_pending.size() >= kMaxPendingRequests) {
-			g_pending.clear();
+		if (records->pending.size() >= kMaxPendingRequests) {
+			records->pending.clear();
 		}
 
-		++g_window.requested;
-		g_pending[soundId] = PendingRequest{now, delayMilliseconds, caller};
+		++records->window.requested;
+		records->pending[soundId] = PendingRequest{now, delayMilliseconds, caller};
 	}
 
 	// Removes the pending request of a started sound and records the start.
@@ -583,25 +587,25 @@ namespace sea::debug {
 		CopyPathTail(reinterpret_cast<const char*>(sound) + engine::kSound_FilePath, start.path);
 
 		{
-			std::lock_guard guard(g_lock);
+			auto records = g_cutoutRecords.Lock();
 
-			g_pending.erase(soundId);
-			++g_window.started;
+			records->pending.erase(soundId);
+			++records->window.started;
 
-			if (g_startedIds.size() >= kMaxStartedIds) {
-				g_startedIds.clear();
+			if (records->startedIds.size() >= kMaxStartedIds) {
+				records->startedIds.clear();
 			}
 
-			g_startedIds.insert(soundId);
+			records->startedIds.insert(soundId);
 
-			g_recentStarts[g_nextRecentStart] = start;
-			g_nextRecentStart = (g_nextRecentStart + 1) % kNumberOfRecentStarts;
+			records->recentStarts[records->nextRecentStart] = start;
+			records->nextRecentStart = (records->nextRecentStart + 1) % kNumberOfRecentStarts;
 
 			if (!played) {
-				++g_window.failedPlays;
+				++records->window.failedPlays;
 
-				if (g_window.failedLinesLogged < kMaxFailedLinesPerWindow) {
-					++g_window.failedLinesLogged;
+				if (records->window.failedLinesLogged < kMaxFailedLinesPerWindow) {
+					++records->window.failedLinesLogged;
 					logFailure = true;
 				}
 			}
@@ -619,13 +623,13 @@ namespace sea::debug {
 	//
 	// Thread: Audio
 	void OnCacheLookup(std::uint32_t /*typeFlags*/, bool hit) {
-		std::lock_guard guard(g_lock);
+		auto records = g_cutoutRecords.Lock();
 
 		if (hit) {
-			++g_window.cacheHits;
+			++records->window.cacheHits;
 		} else {
 			// If cache missed, sound waits for a load task before it can start.
-			++g_window.cacheMisses;
+			++records->window.cacheMisses;
 		}
 	}
 
@@ -673,12 +677,12 @@ namespace sea::debug {
 
 		LogManagerState(reason, true);
 
-		std::lock_guard guard(g_lock);
+		auto records = g_cutoutRecords.Lock();
 
-		SEA_LOG("[Cutout]   Window so far: %u requested, %u started, %u lost, %u pending, %u invalid handles, %u failed plays, cache %u hits, %u misses.", g_window.requested, g_window.started, g_window.lost, static_cast<unsigned>(g_pending.size()), g_window.invalidRequests, g_window.failedPlays, g_window.cacheHits, g_window.cacheMisses);
+		SEA_LOG("[Cutout]   Window so far: %u requested, %u started, %u lost, %u pending, %u invalid handles, %u failed plays, cache %u hits, %u misses.", records->window.requested, records->window.started, records->window.lost, static_cast<unsigned>(records->pending.size()), records->window.invalidRequests, records->window.failedPlays, records->window.cacheHits, records->window.cacheMisses);
 
-		LogRecentStarts(now);
-		LogInvalidRequestCallers();
+		LogRecentStarts(*records, now);
+		LogInvalidRequestCallers(*records);
 	}
 
 	// Resets audio cutout probe state.
@@ -691,9 +695,9 @@ namespace sea::debug {
 
 		// Sounds of pending requests died with the old game state.
 		{
-			std::lock_guard guard(g_lock);
-			g_pending.clear();
-			g_startedIds.clear();
+			auto records = g_cutoutRecords.Lock();
+			records->pending.clear();
+			records->startedIds.clear();
 		}
 
 		LogManagerState("game loaded", false);
