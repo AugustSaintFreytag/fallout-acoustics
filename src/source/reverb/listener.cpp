@@ -97,12 +97,19 @@ namespace sea::reverb {
 			}
 		}
 
-		g_listenerEnvironment.store(environment, std::memory_order_relaxed);
+		const bool isSweepComplete = TickSpaceMeasurement();
+		const std::uint32_t discoveredEnvironment = DiscoverEnvironment(environment, isFallback, space, cell);
 
-		// Discovered environment is only reported until measured sizes are proven in game.
-		if (TickSpaceMeasurement()) {
-			ReportSpaceDiscovery(environment, DiscoverEnvironment(environment, isFallback, space, cell), space, cell);
+		if (isSweepComplete) {
+			ReportSpaceDiscovery(environment, discoveredEnvironment, space, cell);
 		}
+
+		if (config::Get().spaceDiscovery.enabled && discoveredEnvironment != environment) {
+			environment = discoveredEnvironment;
+			source = "Space Discovery";
+		}
+
+		g_listenerEnvironment.store(environment, std::memory_order_relaxed);
 
 		if (environment == g_lastLoggedEnvironment && space == g_lastLoggedSpace) {
 			return;
