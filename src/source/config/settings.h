@@ -66,6 +66,7 @@ namespace sea::config {
 
 		float sweepInterval = 0.5f;  // Seconds to measure all ray pairs once
 		float maxDistance = 4096.0f;  // Game units. Length of each ray.
+		float holdTime = 1.0f;  // Seconds a new environment has to hold before the switch
 
 		int maxSteps = 2;
 

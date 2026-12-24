@@ -167,6 +167,9 @@ namespace sea::config {
 			const float maxDistance = ReadFloat(iniPath, section, "fMaxDistance", spaceDiscovery.maxDistance);
 			spaceDiscovery.maxDistance = std::clamp(maxDistance, 256.0f, 16384.0f);
 
+			const float holdTime = ReadFloat(iniPath, section, "fHoldTime", spaceDiscovery.holdTime);
+			spaceDiscovery.holdTime = std::clamp(holdTime, 0.0f, 10.0f);
+
 			spaceDiscovery.maxSteps = std::max(ReadInt(iniPath, section, "iMaxSteps", spaceDiscovery.maxSteps), 0);
 			spaceDiscovery.preferPlacedSpaces = ReadBool(iniPath, section, "bPreferPlacedSpaces", spaceDiscovery.preferPlacedSpaces);
 		}
@@ -308,7 +311,7 @@ namespace sea::config {
 
 			const SpaceDiscoverySettings& spaceDiscovery = settings.spaceDiscovery;
 
-			SEA_LOG("Config space discovery: Enabled=%d Sweep=%.2fs MaxDistance=%.0f MaxSteps=%d preferPlacedSpaces=%d Log=%d Show=%d", spaceDiscovery.enabled, spaceDiscovery.sweepInterval, spaceDiscovery.maxDistance, spaceDiscovery.maxSteps, spaceDiscovery.preferPlacedSpaces, settings.debug.logSpaceDiscovery, settings.debug.showSpaceDiscovery);
+			SEA_LOG("Config space discovery: Enabled=%d Sweep=%.2fs MaxDistance=%.0f HoldTime=%.2fs MaxSteps=%d preferPlacedSpaces=%d Log=%d Show=%d", spaceDiscovery.enabled, spaceDiscovery.sweepInterval, spaceDiscovery.maxDistance, spaceDiscovery.holdTime, spaceDiscovery.maxSteps, spaceDiscovery.preferPlacedSpaces, settings.debug.logSpaceDiscovery, settings.debug.showSpaceDiscovery);
 
 			const OcclusionSettings& occlusion = settings.occlusion;
 
