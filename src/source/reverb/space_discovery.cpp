@@ -35,9 +35,9 @@ namespace sea::reverb {
 			return nullptr;
 		}
 
-		// Selects the step for the given Space Size, up to the highest step index.
-		const SpaceFamilyStep& SelectStep(const SpaceFamily& family, float size, std::size_t highestIndex) {
-			std::size_t stepIndex = 0;
+		// Selects the step for the given Space Size, between the lowest and highest step index.
+		const SpaceFamilyStep& SelectStep(const SpaceFamily& family, float size, std::size_t lowestIndex, std::size_t highestIndex) {
+			std::size_t stepIndex = lowestIndex;
 
 			while (stepIndex < highestIndex && size > family.steps[stepIndex].maxSize) {
 				++stepIndex;
@@ -69,19 +69,28 @@ namespace sea::reverb {
 			return environment;
 		}
 
+		const auto baseStep = std::find_if(family->steps.begin(), family->steps.end(), [environment](const SpaceFamilyStep& step) {
+			return step.environment == environment;
+		});
+
+		const std::size_t baseIndex = static_cast<std::size_t>(baseStep - family->steps.begin());
+		std::size_t lowestIndex = 0;
 		std::size_t highestIndex = family->steps.size() - 1;
+
+		// If space is long, unfit small steps are skipped, so a tunnel never becomes a bathroom.
+		// An unfit environment set for the cell is kept (e.g. metro cars).
+		if (measurement.isLongSpace && baseStep->fitsLongSpace) {
+			while (!family->steps[lowestIndex].fitsLongSpace) {
+				++lowestIndex;
+			}
+		}
 
 		// If environment was chosen for the cell, upgrades are limited, so a house never becomes a hall.
 		if (!isFallback) {
-			const auto baseStep = std::find_if(family->steps.begin(), family->steps.end(), [environment](const SpaceFamilyStep& step) {
-				return step.environment == environment;
-			});
-
-			const std::size_t baseIndex = static_cast<std::size_t>(baseStep - family->steps.begin());
 			highestIndex = std::min(highestIndex, baseIndex + static_cast<std::size_t>(settings.maxSteps));
 		}
 
-		return SelectStep(*family, measurement.size, highestIndex).environment;
+		return SelectStep(*family, measurement.size, lowestIndex, highestIndex).environment;
 	}
 
 	// Reports the measured space and the discovered environment.
@@ -104,7 +113,7 @@ namespace sea::reverb {
 		}
 
 		char measurementText[128];
-		std::snprintf(measurementText, sizeof(measurementText), "Space %.1f x %.1f x %.1f m, Size %.1f m, Open %.0f%%", measurement.width / unitsPerMeter, measurement.length / unitsPerMeter, measurement.height / unitsPerMeter, measurement.size / unitsPerMeter, measurement.openShare * 100.0f);
+		std::snprintf(measurementText, sizeof(measurementText), "Space %.1f x %.1f x %.1f m, Size %.1f m, Long Space %.1f m, Open %.0f%%", measurement.width / unitsPerMeter, measurement.length / unitsPerMeter, measurement.height / unitsPerMeter, measurement.size / unitsPerMeter, measurement.longSpaceLength / unitsPerMeter, measurement.openShare * 100.0f);
 
 		char environmentText[192];
 		std::snprintf(environmentText, sizeof(environmentText), "%s (%s%s) -> %s", engine::EnvironmentTypeName(environment), spaceName, placedSuffix, engine::EnvironmentTypeName(discoveredEnvironment));

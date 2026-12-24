@@ -31,6 +31,12 @@ namespace sea::reverb {
 		// Height of the ray origin above origin (feet on ground) of the player, in game units.
 		constexpr float kHeadHeight = 112.0f;
 
+		// Distance between width samples along a long space, in game units.
+		constexpr float kLongSpaceSampleDistance = 105.0f;
+
+		// Smallest ratio of length to width for a long space.
+		constexpr float kMinLongSpaceRatio = 3.0f;
+
 		struct RayPair {
 			Vector3 direction;
 			float length = 0.0f;
@@ -139,8 +145,64 @@ namespace sea::reverb {
 			return values[lowerIndex] + (values[upperIndex] - values[lowerIndex]) * fraction;
 		}
 
-		// Calculates the measurement from all ray pairs.
-		SpaceMeasurement CalculateMeasurement() {
+		// Measures the length of the stretch around the origin that keeps the given width.
+		// Returns 0 if the longest ray pair is too short for a long space.
+		float MeasureLongSpaceLength(const Vector3& origin, float width) {
+			const auto longestPair = std::max_element(g_rayPairs.begin(), g_rayPairs.begin() + kNumberOfWallPairs, [](const RayPair& left, const RayPair& right) {
+				return left.length < right.length;
+			});
+
+			if (longestPair->length < width * kMinLongSpaceRatio) {
+				return 0.0f;
+			}
+
+			constexpr float minWidthShare = 0.6f;
+			constexpr float maxWidthShare = 1.6f;
+			constexpr float wallMargin = 20.0f;
+
+			const float maxDistance = config::Get().spaceDiscovery.maxDistance;
+			const Vector3 pairDirection = longestPair->direction;
+			const Vector3 sideDirection = {-pairDirection.y, pairDirection.x, 0.0f};
+			float totalLength = 0.0f;
+
+			for (const Vector3& direction : {pairDirection, pairDirection * -1.0f}) {
+				// Player may have moved since the pair was cast, so the distance is measured again.
+				const float wallDistance = MeasureDistance(origin, direction).value_or(maxDistance);
+				float steadyDistance = 0.0f;
+				bool isLastSampleSteady = true;
+
+				for (float distance = kLongSpaceSampleDistance; distance < wallDistance - wallMargin; distance += kLongSpaceSampleDistance) {
+					const Vector3 sampleOrigin = origin + direction * distance;
+					const float leftDistance = MeasureDistance(sampleOrigin, sideDirection).value_or(maxDistance);
+					const float rightDistance = MeasureDistance(sampleOrigin, sideDirection * -1.0f).value_or(maxDistance);
+					const float sampleWidth = leftDistance + rightDistance;
+					const bool isSteady = sampleWidth >= width * minWidthShare && sampleWidth <= width * maxWidthShare;
+
+					// A single sample may fall into a side door, two in a row mean the space has ended.
+					if (!isSteady && !isLastSampleSteady) {
+						break;
+					}
+
+					if (isSteady) {
+						steadyDistance = distance;
+					}
+
+					isLastSampleSteady = isSteady;
+				}
+
+				// If width is steady up to the wall, the stretch ends at the wall.
+				if (isLastSampleSteady) {
+					steadyDistance = wallDistance;
+				}
+
+				totalLength += steadyDistance;
+			}
+
+			return totalLength;
+		}
+
+		// Calculates the measurement from all ray pairs and the given origin.
+		SpaceMeasurement CalculateMeasurement(const Vector3& origin) {
 			std::vector<float> wallLengths;
 			std::vector<float> heightLengths;
 			std::size_t numberOfOpenPairs = 0;
@@ -165,6 +227,8 @@ namespace sea::reverb {
 			measurement.length = Percentile(wallLengths, 0.75f);
 			measurement.height = Percentile(heightLengths, 0.5f);
 			measurement.size = std::cbrt(measurement.width * measurement.length * measurement.height);
+			measurement.longSpaceLength = MeasureLongSpaceLength(origin, measurement.width);
+			measurement.isLongSpace = measurement.longSpaceLength > 0.0f && measurement.longSpaceLength >= measurement.width * kMinLongSpaceRatio;
 			measurement.openShare = static_cast<float>(numberOfOpenPairs) / static_cast<float>(g_rayPairs.size());
 			measurement.isComplete = true;
 
@@ -200,7 +264,7 @@ namespace sea::reverb {
 			g_lastCell = cell;
 			g_lastPairTime = timeNow;
 			MeasureAllPairs(origin);
-			g_measurement = CalculateMeasurement();
+			g_measurement = CalculateMeasurement(origin);
 
 			return true;
 		}
@@ -219,7 +283,7 @@ namespace sea::reverb {
 			return false;
 		}
 
-		g_measurement = CalculateMeasurement();
+		g_measurement = CalculateMeasurement(origin);
 		return true;
 	}
 

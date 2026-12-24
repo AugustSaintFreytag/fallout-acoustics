@@ -10,6 +10,7 @@ namespace sea::reverb {
 	struct SpaceFamilyStep {
 		std::uint32_t environment = 0;  // ANAM
 		float maxSize = 0.0f;  // Game units
+		bool fitsLongSpace = true;  // Flag for environments that suit corridors and tunnels
 	};
 
 	// A group of related environments, sorted from small to large.
@@ -35,7 +36,7 @@ namespace sea::reverb {
 		{
 			{5, 15, 20},
 			{
-				{5, 350.0f},
+				{5, 350.0f, false},
 				{15, 1050.0f},
 				{20, std::numeric_limits<float>::infinity()},
 			},
@@ -53,7 +54,7 @@ namespace sea::reverb {
 		{
 			{8, 12},
 			{
-				{5, 350.0f},
+				{5, 350.0f, false},
 				{15, 1190.0f},
 				{8, 2310.0f},
 				{12, std::numeric_limits<float>::infinity()},

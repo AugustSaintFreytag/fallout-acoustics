@@ -100,7 +100,7 @@ namespace sea::reverb {
 		g_listenerEnvironment.store(environment, std::memory_order_relaxed);
 
 		// Discovered environment is only reported until measured sizes are proven in game.
-		if (UpdateSpaceMeasurement()) {
+		if (TickSpaceMeasurement()) {
 			ReportSpaceDiscovery(environment, DiscoverEnvironment(environment, isFallback, space, cell), space, cell);
 		}
 
