@@ -1,0 +1,64 @@
+#pragma once
+
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+namespace sea::reverb {
+
+	// An environment and the largest space size for the environment.
+	struct SpaceFamilyStep {
+		std::uint32_t environment = 0;  // ANAM
+		float maxSize = 0.0f;  // Game units
+	};
+
+	// A group of related environments, sorted from small to large.
+	struct SpaceFamily {
+		std::vector<std::uint32_t> baseEnvironments;  // ANAM
+		std::vector<SpaceFamilyStep> steps;
+	};
+
+	// Acoustic space family presets
+	inline const std::vector<SpaceFamily> kSpaceFamilies = {
+		// SmallRoom, MediumRoom, LargeRoom, MediumHall, LargeHall
+		{
+			{25, 26, 27, 28, 29},
+			{
+				{25, 490.0f},
+				{26, 980.0f},
+				{27, 1680.0f},
+				{28, 2730.0f},
+				{29, std::numeric_limits<float>::infinity()},
+			},
+		},
+		// Bathroom, StoneCorridor, Quarry
+		{
+			{5, 15, 20},
+			{
+				{5, 350.0f},
+				{15, 1050.0f},
+				{20, std::numeric_limits<float>::infinity()},
+			},
+		},
+		// Room, MediumRoom, LargeRoom
+		{
+			{4},
+			{
+				{4, 350.0f},
+				{26, 980.0f},
+				{27, std::numeric_limits<float>::infinity()},
+			},
+		},
+		// Bathroom, StoneCorridor, Auditorium, Hangar
+		{
+			{8, 12},
+			{
+				{5, 350.0f},
+				{15, 1190.0f},
+				{8, 2310.0f},
+				{12, std::numeric_limits<float>::infinity()},
+			},
+		},
+	};
+
+}
