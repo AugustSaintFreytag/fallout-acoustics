@@ -11,6 +11,8 @@ namespace sea::reverb {
 		float longSpaceLength = 0.0f;  // Length of the stretch with steady width, 0 if too short for a long space, in game units
 		float openShare = 0.0f;  // Share of ray pairs with a ray that hit nothing, 0.0 to 1.0
 		bool isLongSpace = false;  // Flag for corridor or tunnel shape
+		bool isLowSpace = false;  // Flag for low ceiling, without long spaces
+		bool isNarrowSpace = false;  // Flag for low spaces much longer than wide
 		bool isComplete = false;  // Flag for measurement of all ray pairs
 	};
 

@@ -17,6 +17,20 @@ namespace sea::reverb {
 	struct SpaceFamily {
 		std::vector<std::uint32_t> baseEnvironments;  // ANAM
 		std::vector<SpaceFamilyStep> steps;
+		bool usesLowSpaceFamily = false;  // Flag for families replaced by the low space family in low spaces
+	};
+
+	// Environment for narrow spaces.
+	constexpr std::uint32_t kNarrowSpaceEnvironment = 7;  // ANAM, StoneRoom
+
+	// Acoustic space family for low spaces: Bathroom, SmallRoom, MediumRoom
+	inline const SpaceFamily kLowSpaceFamily = {
+		{},
+		{
+			{5, 280.0f, false},
+			{25, 490.0f},
+			{26, std::numeric_limits<float>::infinity()},
+		},
 	};
 
 	// Acoustic space family presets
@@ -40,6 +54,7 @@ namespace sea::reverb {
 				{15, 1050.0f},
 				{20, std::numeric_limits<float>::infinity()},
 			},
+			true,
 		},
 		// Room, MediumRoom, LargeRoom
 		{
@@ -59,6 +74,7 @@ namespace sea::reverb {
 				{8, 2310.0f},
 				{12, std::numeric_limits<float>::infinity()},
 			},
+			true,
 		},
 	};
 

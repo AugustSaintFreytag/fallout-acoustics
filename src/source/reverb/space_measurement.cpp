@@ -37,6 +37,12 @@ namespace sea::reverb {
 		// Smallest ratio of length to width for a long space.
 		constexpr float kMinLongSpaceRatio = 3.0f;
 
+		// Largest height of a low space, in game units.
+		constexpr float kMaxLowSpaceHeight = 315.0f;
+
+		// Smallest ratio of length to width for a narrow space.
+		constexpr float kMinNarrowSpaceRatio = 2.0f;
+
 		struct RayPair {
 			Vector3 direction;
 			float length = 0.0f;
@@ -229,6 +235,8 @@ namespace sea::reverb {
 			measurement.size = std::cbrt(measurement.width * measurement.length * measurement.height);
 			measurement.longSpaceLength = MeasureLongSpaceLength(origin, measurement.width);
 			measurement.isLongSpace = measurement.longSpaceLength > 0.0f && measurement.longSpaceLength >= measurement.width * kMinLongSpaceRatio;
+			measurement.isLowSpace = !measurement.isLongSpace && measurement.height <= kMaxLowSpaceHeight;
+			measurement.isNarrowSpace = measurement.isLowSpace && measurement.length >= measurement.width * kMinNarrowSpaceRatio;
 			measurement.openShare = static_cast<float>(numberOfOpenPairs) / static_cast<float>(g_rayPairs.size());
 			measurement.isComplete = true;
 
@@ -246,7 +254,7 @@ namespace sea::reverb {
 		void* player = engine::GetPlayer();
 		void* cell = engine::GetParentCell(player);
 
-		const bool isActive = settings.debug.logSpaceDiscovery || settings.debug.showSpaceDiscovery;
+		const bool isActive = settings.spaceDiscovery.enabled || settings.debug.logSpaceDiscovery || settings.debug.showSpaceDiscovery;
 		const bool isInterior = cell && (Field<std::uint8_t>(cell, engine::kCell_Flags) & 1);
 
 		if (!isActive || !isInterior) {
