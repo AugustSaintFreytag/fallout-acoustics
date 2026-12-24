@@ -59,7 +59,7 @@ namespace sea::reverb {
 			return environment;
 		}
 
-		if (settings.keepPlacedSpaces && !isFallback && IsPlacedSpace(space, cell)) {
+		if (settings.preferPlacedSpaces && !isFallback && IsPlacedSpace(space, cell)) {
 			return environment;
 		}
 

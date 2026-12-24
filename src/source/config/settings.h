@@ -29,17 +29,17 @@ namespace sea::config {
 
 	// A set of reverb send levels for sound categories, in dB.
 	struct SendLevels {
-		float voice3D = 0.0f;
-		float voice2D = -3.0f;
-		float weapons = 0.0f;
-		float footsteps = -6.0f;
-		float loops3D = -6.0f;
-		float loops2D = kSendOff;
-		float region = kSendOff;
-		float radio3D = 0.0f;
-		float radio2D = kSendOff;  // Pip-Boy radio and holotapes
-		float default3D = 0.0f;
-		float default2D = 0.0f;
+		float voice3D = 0.0f;	// NPCs and player
+		float voice2D = -3.0f;	// NPCs in dialogue
+		float weapons = 0.0f;	// Gunshots, reloads, jams
+		float footsteps = -6.0f; // NPC and player footsteps
+		float loops3D = -6.0f;	// Object ambient sounds
+		float loops2D = kSendOff;	// Room tone, UI
+		float region = kSendOff;	// Ambience, wind, weather
+		float radio3D = 0.0f;	// Radio in world
+		float radio2D = kSendOff;  // Radio in Pip-Boy, holotapes
+		float default3D = 0.0f;	// Fallback
+		float default2D = 0.0f; // Fallback
 	};
 
 	// Properties for reverb: listener environment, wet level, and send levels.
@@ -59,6 +59,20 @@ namespace sea::config {
 		SendLevels sends;
 	};
 
+	// Properties for acoustic space discovery.
+	struct SpaceDiscoverySettings {
+		// Lets reverb follow auto-discovered environment.
+		bool enabled = false;
+
+		float sweepInterval = 0.5f;  // Seconds to measure all ray pairs once
+		float maxDistance = 4096.0f;  // Game units. Length of each ray.
+
+		int maxSteps = 2;
+
+		// Keeps the environment of acoustic spaces placed inside a cell.
+		bool preferPlacedSpaces = true;
+	};
+
 	// Properties for sound occlusion values.
 	struct OcclusionSettings {
 		bool enabled = false;
@@ -76,8 +90,11 @@ namespace sea::config {
 		float roomRatio = 1.0f;
 
 		float maxDistance = 4096.0f;  // Game units. Sounds further away are not probed.
+		
 		float minOccluderSize = 128.0f;  // Game units. Smaller references never occlude, except doors.
+
 		int rayBudget = 64;  // Casts per frame
+		
 		float refreshInterval = 0.1f;  // Seconds between probes of the same sound
 
 		// Seconds for rising occlusion to reach 95% of the target.
@@ -86,7 +103,7 @@ namespace sea::config {
 		// Seconds for falling occlusion to reach 95% of the target.
 		float releaseTime = 0.25f;
 
-		int bypassKey = 0;  // DirectInput scan code that turns occlusion off and on, 0 = no key
+		int bypassKey = 0;  // DirectInput scan code, 0 = unbound
 	};
 
 	// Properties for loud sounds like gunfire and explosions.
@@ -215,12 +232,18 @@ namespace sea::config {
 
 		// Plays a debug tone to auralize (cool term) occlusion between object and camera.
 		bool occlusionBeep = false;
+
+		// Logs measured space and discovered environment after each sweep.
+		bool logSpaceDiscovery = false;
+
+		// Shows measured space and discovered environment as debug text on screen.
+		bool showSpaceDiscovery = false;
 	};
 
-	// All settings, one member for each config section in file order.
 	struct Settings {
 		SourceSettings sources;
 		SpatializationSettings spatialization;
+		SpaceDiscoverySettings spaceDiscovery;
 		OcclusionSettings occlusion;
 		ImpactSettings impacts;
 		VocalSettings vocals;

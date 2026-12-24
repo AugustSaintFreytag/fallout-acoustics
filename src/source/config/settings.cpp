@@ -155,6 +155,22 @@ namespace sea::config {
 			sends.default2D = ReadFloat(iniPath, section, "fDefault2D", sends.default2D);
 		}
 
+		void LoadSpaceDiscovery(const char* iniPath, Settings& settings) {
+			SpaceDiscoverySettings& spaceDiscovery = settings.spaceDiscovery;
+			const char* section = "SpaceDiscovery";
+
+			spaceDiscovery.enabled = ReadBool(iniPath, section, "bEnabled", spaceDiscovery.enabled);
+
+			const float sweepInterval = ReadFloat(iniPath, section, "fSweepInterval", spaceDiscovery.sweepInterval);
+			spaceDiscovery.sweepInterval = std::clamp(sweepInterval, 0.1f, 10.0f);
+
+			const float maxDistance = ReadFloat(iniPath, section, "fMaxDistance", spaceDiscovery.maxDistance);
+			spaceDiscovery.maxDistance = std::clamp(maxDistance, 256.0f, 16384.0f);
+
+			spaceDiscovery.maxSteps = std::max(ReadInt(iniPath, section, "iMaxSteps", spaceDiscovery.maxSteps), 0);
+			spaceDiscovery.preferPlacedSpaces = ReadBool(iniPath, section, "bPreferPlacedSpaces", spaceDiscovery.preferPlacedSpaces);
+		}
+
 		void LoadOcclusion(const char* iniPath, Settings& settings) {
 			OcclusionSettings& occlusion = settings.occlusion;
 
@@ -274,6 +290,8 @@ namespace sea::config {
 			debug.probePickThreads = ReadBool(iniPath, "Debug", "bProbePickThreads", debug.probePickThreads);
 			debug.logOcclusion = ReadBool(iniPath, "Debug", "bLogOcclusion", debug.logOcclusion);
 			debug.occlusionBeep = ReadBool(iniPath, "Debug", "bOcclusionBeep", debug.occlusionBeep);
+			debug.logSpaceDiscovery = ReadBool(iniPath, "Debug", "bLogSpaceDiscovery", debug.logSpaceDiscovery);
+			debug.showSpaceDiscovery = ReadBool(iniPath, "Debug", "bShowSpaceDiscovery", debug.showSpaceDiscovery);
 		}
 
 		void LogSettings(const Settings& settings) {
@@ -287,6 +305,10 @@ namespace sea::config {
 			SEA_LOG("Config spatialization: Enabled=%d Wet=%.1fdB BypassKey=0x%X InteriorFallback=%s ExteriorFallback=%s", spatialization.enabled, spatialization.wetLevel, spatialization.bypassKey, engine::EnvironmentTypeName(spatialization.interiorFallback), engine::EnvironmentTypeName(spatialization.exteriorFallback));
 
 			SEA_LOG("Config sends (dB): Voice3D=%.1f Voice2D=%.1f Weapons=%.1f Footsteps=%.1f Loops3D=%.1f Loops2D=%.1f Region=%.1f Radio3D=%.1f Radio2D=%.1f Default3D=%.1f Default2D=%.1f", sends.voice3D, sends.voice2D, sends.weapons, sends.footsteps, sends.loops3D, sends.loops2D, sends.region, sends.radio3D, sends.radio2D, sends.default3D, sends.default2D);
+
+			const SpaceDiscoverySettings& spaceDiscovery = settings.spaceDiscovery;
+
+			SEA_LOG("Config space discovery: Enabled=%d Sweep=%.2fs MaxDistance=%.0f MaxSteps=%d preferPlacedSpaces=%d Log=%d Show=%d", spaceDiscovery.enabled, spaceDiscovery.sweepInterval, spaceDiscovery.maxDistance, spaceDiscovery.maxSteps, spaceDiscovery.preferPlacedSpaces, settings.debug.logSpaceDiscovery, settings.debug.showSpaceDiscovery);
 
 			const OcclusionSettings& occlusion = settings.occlusion;
 
@@ -333,6 +355,7 @@ namespace sea::config {
 		void ReadSettings(const char* iniPath, Settings& settings) {
 			LoadSources(iniPath, settings);
 			LoadSpatialization(iniPath, settings);
+			LoadSpaceDiscovery(iniPath, settings);
 			LoadOcclusion(iniPath, settings);
 			LoadImpacts(iniPath, settings);
 			LoadVocals(iniPath, settings);
