@@ -26,6 +26,13 @@ namespace sea::engine {
 	constexpr std::uintptr_t kQueueUIMessage = 0x7052F0;  // Corner notification (JIP, xNVSE)
 	constexpr std::uintptr_t kLookupFormByID = 0x4839C0;  // TESForm* __cdecl(UInt32 formId) (ST, ShowOff)
 
+	// Debug text overlay of the engine.
+	constexpr std::uintptr_t kDebugText_GetSingleton = 0xA0D9E0;  // DebugText* __cdecl(bool create) (JIP; EXE)
+
+	// __thiscall(const char* text, float x, float y, UInt32 alignment, int line, float duration, int font, NiColorAlpha* color).
+	// Queues text for the main loop. Calling with same params replaces text. (JIP DebugText::CreateLine; EXE: ret 0x20)
+	constexpr std::uintptr_t kDebugText_Print = 0xA0F8B0;
+
 	// NiAVObject* __thiscall TES::PickObject(PickData*, bool), nearest hit only. (JIP _GetRayCastObject; EXE: ret 8)
 	constexpr std::uintptr_t kTES_PickObject = 0x458440;
 
