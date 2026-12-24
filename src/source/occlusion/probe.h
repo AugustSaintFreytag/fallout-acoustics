@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/havok.h"
 #include "utils/vector3.h"
 
 #include <cstddef>
@@ -38,6 +39,14 @@ namespace sea::occlusion {
 		float weight = 0.0f;  // Sum of layer weights, 1 for a wall
 		int casts = 0;
 	};
+
+	bool IsOccluderLayer(std::uint8_t layer);
+
+	bool IsTooSmallToOcclude(void* reference);
+
+	bool IsActor(void* reference);
+
+	void CastThrough(const Vector3& from, const Vector3& to, const Vector3& sound, std::vector<engine::RaycastResult>& hits, int& casts, bool stopAtEmitter);
 
 	float OccluderSize(void* reference);
 
