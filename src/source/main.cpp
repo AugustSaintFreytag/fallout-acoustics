@@ -11,6 +11,7 @@
 #include "debug/sound_probe.h"
 #include "effects/voice_cover.h"
 #include "engine/holotapes.h"
+#include "fixes/barter_caps_sounds.h"
 #include "fixes/holotape_duration.h"
 #include "fixes/open_close_sounds.h"
 #include "hooks/havok_hooks.h"
@@ -120,7 +121,11 @@ __declspec(dllexport) bool NVSEPlugin_Load(NVSEInterface* nvse) {
 	}
 
 	if (!sea::fixes::InstallOpenCloseSoundFix()) {
-		SEA_LOG("Error: Could not install the open/close sound fix.");
+		SEA_LOG("Error: Could not install open/close sound fix.");
+	}
+
+	if (!sea::fixes::InstallBarterCapsSoundFix()) {
+		SEA_LOG("Error: Could not install barter caps flag sound fix.");
 	}
 
 	if (!sea::hooks::InstallRequestHooks()) {
@@ -128,7 +133,7 @@ __declspec(dllexport) bool NVSEPlugin_Load(NVSEInterface* nvse) {
 	}
 
 	if (!sea::hooks::InstallHavokHooks()) {
-		SEA_LOG("Error: Could not install the Havok pick hooks.");
+		SEA_LOG("Error: Could not install Havok pick hooks.");
 	}
 
 	SEA_LOG("Plugin loaded.");
