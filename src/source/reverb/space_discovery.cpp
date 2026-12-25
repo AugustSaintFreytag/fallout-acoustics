@@ -81,7 +81,6 @@ namespace sea::reverb {
 	// Thread: Main
 	std::uint32_t DiscoverEnvironment(std::uint32_t environment, bool isFallback, void* space, void* cell) {
 		static void* lastCell = nullptr;
-		static std::uint32_t lastEnvironment = 0;
 		static std::uint32_t currentEnvironment = 0;  // ANAM, 0 = none
 		static std::uint32_t pendingEnvironment = 0;  // ANAM, 0 = none
 		static std::int64_t pendingTime = 0;
@@ -89,10 +88,9 @@ namespace sea::reverb {
 		const config::SpaceDiscoverySettings& settings = config::Get().spaceDiscovery;
 		const SpaceMeasurement& measurement = GetSpaceMeasurement();
 
-		// If cell or its environment changed, the previous pick no longer applies and the next pick is taken at once.
-		if (cell != lastCell || environment != lastEnvironment || !measurement.isComplete) {
+		// If cell changed, the previous pick no longer applies and the next pick is taken at once.
+		if (cell != lastCell || !measurement.isComplete) {
 			lastCell = cell;
-			lastEnvironment = environment;
 			currentEnvironment = 0;
 			pendingEnvironment = 0;
 		}
@@ -101,13 +99,14 @@ namespace sea::reverb {
 			return environment;
 		}
 
-		if (settings.preferPlacedSpaces && !isFallback && IsPlacedSpace(space, cell)) {
-			return environment;
-		}
-
+		const bool isKeptSpace = settings.preferPlacedSpaces && !isFallback && IsPlacedSpace(space, cell);
 		const SpaceFamily* family = FindSpaceFamily(environment);
 
-		if (!family) {
+		// If environment is not up for discovery, environment applies at once and is held when the player leaves.
+		if (isKeptSpace || !family) {
+			currentEnvironment = environment;
+			pendingEnvironment = 0;
+
 			return environment;
 		}
 
