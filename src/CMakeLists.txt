@@ -40,6 +40,7 @@ add_library(SaintsAcoustics SHARED
 	source/effects/voice_cover.cpp
 	source/effects/voice_filter.cpp
 
+	source/fixes/barter_caps_sounds.cpp
 	source/fixes/holotape_duration.cpp
 	source/fixes/open_close_sounds.cpp
 

@@ -48,6 +48,12 @@ namespace sea::engine {
 	// Plays a 2D System copy when menu opens and closes. Animated container also plays positioned copies. (EXE)
 	constexpr std::uintptr_t kContainerMenuSoundPlayCall = 0x75BC57;
 
+	// Type flags of the caps sound when the player receives caps in barter, `push 0x101`. (EXE)
+	constexpr std::uintptr_t kBarterCapsUpSoundFlagsPush = 0x730063;
+
+	// Type flags of the caps sound when the player pays caps in barter, `push 0x101`. (EXE)
+	constexpr std::uintptr_t kBarterCapsDownSoundFlagsPush = 0x73010B;
+
 	// BSAudioManager function that queues a position message.
 	// __thiscall(BSAudioManager*, UInt32 soundId, float x, float y, float z).
 	// Starts with push ebp / mov ebp, esp / sub esp, 0x20. (EXE: ret 0x10)
