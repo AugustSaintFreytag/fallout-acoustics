@@ -6,6 +6,8 @@
 #include "engine/objects.h"
 #include "engine/scene.h"
 #include "reverb/presets.h"
+#include "reverb/space_discovery.h"
+#include "reverb/space_measurement.h"
 #include "utils/lockable.h"
 #include "utils/log.h"
 #include "utils/memory.h"
@@ -80,8 +82,10 @@ namespace sea::reverb {
 			environment = Field<std::uint32_t>(space, engine::kAspc_EnvironmentType);
 		}
 
+		const bool isFallback = environment == 0 || environment > kNumberOfEnvironments;
+
 		// If no space or space with type `None`, use fallback for cell kind.
-		if (environment == 0 || environment > kNumberOfEnvironments) {
+		if (isFallback) {
 			const config::SpatializationSettings& settings = config::Get().spatialization;
 
 			if (isInterior) {
@@ -91,6 +95,18 @@ namespace sea::reverb {
 				environment = settings.exteriorFallback;
 				source = "exterior fallback";
 			}
+		}
+
+		const bool isSweepComplete = TickSpaceMeasurement();
+		const std::uint32_t discoveredEnvironment = DiscoverEnvironment(environment, isFallback, space, cell);
+
+		if (isSweepComplete) {
+			ReportSpaceDiscovery(environment, discoveredEnvironment, space, cell);
+		}
+
+		if (config::Get().spaceDiscovery.enabled && discoveredEnvironment != environment) {
+			environment = discoveredEnvironment;
+			source = "Space Discovery";
 		}
 
 		g_listenerEnvironment.store(environment, std::memory_order_relaxed);

@@ -73,6 +73,8 @@ add_library(SaintsAcoustics SHARED
 	source/reverb/listener.cpp
 	source/reverb/reverb.cpp
 	source/reverb/routing.cpp
+	source/reverb/space_discovery.cpp
+	source/reverb/space_measurement.cpp
 	source/reverb/threshold_shift.cpp
 
 	source/utils/log.cpp

@@ -33,48 +33,8 @@ namespace sea::occlusion {
 		// Collision layer of the ray, same as the sight ray of the engine's AI.
 		constexpr std::uint8_t kRayLayer = engine::kLayer_LineOfSight;
 
-		// Checks if a hit on the given collision layer can occlude.
-		bool IsOccluderLayer(std::uint8_t layer) {
-			switch (layer) {
-				case engine::kLayer_Static:
-				case engine::kLayer_AnimStatic:
-				case engine::kLayer_Transparent:
-				case engine::kLayer_Props:
-				case engine::kLayer_Terrain:
-				case engine::kLayer_Ground:
-					return true;
-				// Layer 0 is also the result of a failed layer read.
-				default:
-					return false;
-			}
-		}
-
 		bool IsDoor(void* reference) {
 			return engine::GetFormType(engine::GetBaseForm(reference)) == engine::kFormType_TESObjectDOOR;
-		}
-
-		// Checks if the given reference is too small to occlude.
-		bool IsTooSmallToOcclude(void* reference) {
-			// If reference is a door, size is ignored, as a closed door fills the whole frame.
-			if (IsDoor(reference)) {
-				return false;
-			}
-
-			const float horizontalSize = OccluderSize(reference);
-
-			// If reference has no usable bounds, reference is kept as an occluder.
-			if (horizontalSize <= 0.0f) {
-				return false;
-			}
-
-			return horizontalSize < config::Get().occlusion.minOccluderSize;
-		}
-
-		bool IsActor(void* reference) {
-			const std::uint8_t formType = engine::GetFormType(reference);
-			bool isActor = formType == engine::kFormType_Character || formType == engine::kFormType_Creature;
-
-			return isActor;
 		}
 
 		// Checks if the given reference is the emitter of a sound at the given position.
@@ -85,35 +45,6 @@ namespace sea::occlusion {
 
 			// The engine plays object sounds at the origin of the emitter.
 			return Distance(engine::GetPosition(reference), sound) <= kEmitterOriginRadius;
-		}
-
-		// Collects all hits between two points, optionally up to the emitter.
-		void CastThrough(const Vector3& from, const Vector3& to, const Vector3& sound, std::vector<engine::RaycastResult>& hits, int& casts, bool stopAtEmitter) {
-			const Vector3 step = Normalize(to - from) * kStepPastHit;
-			const float totalLength = Distance(from, to);
-			Vector3 start = from;
-
-			for (int hitIndex = 0; hitIndex <= kMaxHitsPerDirection; ++hitIndex) {
-				// All ray layers gave the same hits in tests, so hits are filtered after the cast instead.
-				const engine::RaycastResult hit = engine::CastRay(start, to, kRayLayer);
-				++casts;
-
-				if (!hit.hit) {
-					return;
-				}
-
-				hits.push_back(hit);
-
-				if (stopAtEmitter && IsEmitter(hit.reference, sound)) {
-					return;
-				}
-
-				start = hit.point + step;
-
-				if (Distance(from, start) >= totalLength) {
-					return;
-				}
-			}
 		}
 
 		// Returns the weight of the given reference as an occluder.
@@ -173,6 +104,77 @@ namespace sea::occlusion {
 			layers.insert(position, {{terrain}, terrain.nearDistance, terrain.farDistance, terrain.weight});
 		}
 
+	}
+
+	// Checks if a hit on the given collision layer can occlude.
+	bool IsOccluderLayer(std::uint8_t layer) {
+		switch (layer) {
+			case engine::kLayer_Static:
+			case engine::kLayer_AnimStatic:
+			case engine::kLayer_Transparent:
+			case engine::kLayer_Props:
+			case engine::kLayer_Terrain:
+			case engine::kLayer_Ground:
+				return true;
+			// Layer 0 is also the result of a failed layer read.
+			default:
+				return false;
+		}
+	}
+
+	// Checks if the given reference is too small to occlude.
+	bool IsTooSmallToOcclude(void* reference) {
+		// If reference is a door, size is ignored, as a closed door fills the whole frame.
+		if (IsDoor(reference)) {
+			return false;
+		}
+
+		const float horizontalSize = OccluderSize(reference);
+
+		// If reference has no usable bounds, reference is kept as an occluder.
+		if (horizontalSize <= 0.0f) {
+			return false;
+		}
+
+		return horizontalSize < config::Get().occlusion.minOccluderSize;
+	}
+
+	bool IsActor(void* reference) {
+		const std::uint8_t formType = engine::GetFormType(reference);
+		bool isActor = formType == engine::kFormType_Character || formType == engine::kFormType_Creature;
+
+		return isActor;
+	}
+
+	// Collects all hits between two points, optionally up to the emitter.
+	//
+	// Thread: Main
+	void CastThrough(const Vector3& from, const Vector3& to, const Vector3& sound, std::vector<engine::RaycastResult>& hits, int& casts, bool stopAtEmitter) {
+		const Vector3 step = Normalize(to - from) * kStepPastHit;
+		const float totalLength = Distance(from, to);
+		Vector3 start = from;
+
+		for (int hitIndex = 0; hitIndex <= kMaxHitsPerDirection; ++hitIndex) {
+			// All ray layers gave the same hits in tests, so hits are filtered after the cast instead.
+			const engine::RaycastResult hit = engine::CastRay(start, to, kRayLayer);
+			++casts;
+
+			if (!hit.hit) {
+				return;
+			}
+
+			hits.push_back(hit);
+
+			if (stopAtEmitter && IsEmitter(hit.reference, sound)) {
+				return;
+			}
+
+			start = hit.point + step;
+
+			if (Distance(from, start) >= totalLength) {
+				return;
+			}
+		}
 	}
 
 	// Returns the horizontal size of the given reference in game units.
