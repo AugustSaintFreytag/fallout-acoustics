@@ -42,6 +42,24 @@ namespace sea::config {
 		float default2D = 0.0f; // Fallback
 	};
 
+	// Properties for reception-based radio distortion.
+	struct RadioSettings {
+		// Enable distortion for radio signals based on reception.
+		bool receptionEffect = true;
+
+		// Level of distorted signal at weak reception, in dB, [-48, +12].
+		float receptionDistortion = 0.0f;
+
+		// Extra level of static at weak reception, in dB, [-48, +12].
+		float receptionStatic = 0.0f;
+
+		// Strength of random drift at weak reception, [0, 1].
+		float receptionFading = 1.0f;
+
+		// Outer share of station range with dropping signal, [0, 1]. 0 = vanilla.
+		float weakSignalRange = 0.35f;
+	};
+
 	// Properties for reverb: listener environment, wet level, and send levels.
 	struct SpatializationSettings {
 		// Toggles all reverb processing.
@@ -234,6 +252,9 @@ namespace sea::config {
 		// Plays a debug tone to auralize (cool term) occlusion between object and camera.
 		bool occlusionBeep = false;
 
+		// Logs signal and reception of Pip-Boy radio once per second.
+		bool logReception = false;
+
 		// Logs measured space and discovered environment after each sweep.
 		bool logSpaceDiscovery = false;
 
@@ -243,6 +264,7 @@ namespace sea::config {
 
 	struct Settings {
 		SourceSettings sources;
+		RadioSettings radio;
 		SpatializationSettings spatialization;
 		SpaceDiscoverySettings spaceDiscovery;
 		OcclusionSettings occlusion;
