@@ -61,7 +61,6 @@ namespace sea::hooks {
 
 			const bool result = g_originalPlay(sound, loop);
 
-			// Radio Waveform can hook `Lock` within original `Play`. Song stream hook has to follow after.
 			radio::InstallSongStreamHook(sound);
 
 			debug::OnSoundPlayed(sound, loop, route);
