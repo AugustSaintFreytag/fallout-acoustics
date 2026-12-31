@@ -18,6 +18,11 @@ namespace sea::engine {
 	constexpr std::uintptr_t kTESSingleton = 0x11DEA10;  // TES* (JIP)
 	constexpr std::uintptr_t kSceneGraphSingleton = 0x11DEB7C;  // SceneGraph* (JIP hooks.h)
 	constexpr std::uintptr_t kInterfaceManagerSingleton = 0x11D8A80;  // InterfaceManager** (JIP, xNVSE)
+	constexpr std::uintptr_t kRadio_IsPlaying = 0x11DD434;  // bool, Pip-Boy radio on (EXE: returned by 0x798440)
+	constexpr std::uintptr_t kRadio_StaticAtOuterRadius = 0x11DD584;  // float, value of `fRadioStaticAtOuterRadiusPct` (EXE: read at 0x833EFE)
+
+	// Signal reads of Pip-Boy radio, `UInt8 __thiscall(void* stationData)`. (EXE: 0x833C20, called by 0x8331C0)
+	constexpr std::uintptr_t kRadio_GetSignalCalls[] = {0x8331FD, 0x833343, 0x8333F1, 0x83344B};
 
 	// InterfaceManager
 	constexpr std::uintptr_t kInterfaceManager_DebugSelection = 0xF0;  // TESObjectREFR*, console selection (xNVSE)
