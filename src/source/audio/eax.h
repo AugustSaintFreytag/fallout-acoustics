@@ -13,7 +13,9 @@ namespace sea::eax {
 
 	inline constexpr GUID kFXSlot0 = {0xC4D79F1E, 0xF1AC, 0x436B, {0xA8, 0x1D, 0xA7, 0x38, 0xE7, 0x04, 0x54, 0x69}};
 	inline constexpr GUID kFXSlot2 = {0x1D433B88, 0xF0F6, 0x4637, {0x91, 0x9F, 0x60, 0xE7, 0xE0, 0x6B, 0x5E, 0xDD}};
+	inline constexpr GUID kFXSlot3 = {0xEFFF08EA, 0xC7D8, 0x44AB, {0x93, 0xAD, 0x6D, 0xBD, 0x5F, 0x91, 0x00, 0x64}};
 	inline constexpr GUID kReverbEffect = {0x0CF95C8F, 0xA3CC, 0x4849, {0xB0, 0xB6, 0x83, 0x2E, 0xCC, 0x18, 0x22, 0xDF}};
+	inline constexpr GUID kDistortionEffect = {0x975A4CE0, 0xAC7E, 0x11D2, {0x88, 0xDD, 0x00, 0xA0, 0x24, 0xD1, 0x3C, 0xE1}};
 	inline constexpr GUID kSource = {0x1B86B823, 0x22DF, 0x4EAE, {0x8B, 0x3C, 0x12, 0x78, 0xCE, 0x54, 0x42, 0x27}};
 	inline constexpr GUID kNull = {};
 
@@ -32,6 +34,12 @@ namespace sea::eax {
 	// Property set: kFXSlotN (with a reverb loaded)
 	enum : ULONG {
 		kReverb_AllParameters = 1,  // ReverbProperties
+	};
+
+	// Distortion Effect Properties
+	// Property set: kFXSlotN (with a distortion loaded)
+	enum : ULONG {
+		kDistortion_AllParameters = 1,  // DistortionProperties
 	};
 
 	// Source Properties
@@ -101,6 +109,16 @@ namespace sea::eax {
 	};
 
 	static_assert(sizeof(ReverbProperties) == 112);
+
+	struct DistortionProperties {  // EAXDISTORTIONPROPERTIES
+		float edge;  // [0, 1]
+		LONG gain;  // mB, [-6000, 0]
+		float lowPassCutoff;  // Hz, before distortion
+		float eqCenter;  // Hz, after distortion
+		float eqBandwidth;  // Hz
+	};
+
+	static_assert(sizeof(DistortionProperties) == 20);
 
 	struct ActiveFXSlots {  // EAX40ACTIVEFXSLOTS
 		GUID slots[2];

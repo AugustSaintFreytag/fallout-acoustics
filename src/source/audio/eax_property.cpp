@@ -4,14 +4,15 @@
 #include "utils/log.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace sea::eax {
 
 	namespace {
 
-		// Thread: Audio
-		int g_setFailuresLogged = 0;
+		// Thread: Any
+		std::atomic<int> g_setFailuresLogged{0};
 
 	}
 
@@ -31,7 +32,7 @@ namespace sea::eax {
 
 	// Sets an EAX property through the property set of a buffer. Returns true on success.
 	//
-	// Thread: Audio
+	// Thread: Any
 	bool SetProperty(IKsPropertySet* propertySet, const GUID& propertySetId, ULONG propertyId, const void* data, ULONG size, const char* description) {
 		const HRESULT result = propertySet->Set(propertySetId, propertyId, nullptr, 0, const_cast<void*>(data), size);
 
@@ -45,7 +46,7 @@ namespace sea::eax {
 
 	// Reads an EAX property into given data. Returns true on success.
 	//
-	// Thread: Audio
+	// Thread: Any
 	bool GetProperty(IKsPropertySet* propertySet, const GUID& propertySetId, ULONG propertyId, void* data, ULONG size) {
 		ULONG bytesReturned = 0;
 		const HRESULT result = propertySet->Get(propertySetId, propertyId, nullptr, 0, data, size, &bytesReturned);
