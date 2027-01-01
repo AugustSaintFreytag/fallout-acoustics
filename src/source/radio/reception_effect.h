@@ -4,7 +4,16 @@
 
 namespace sea::radio {
 
-	void ApplyReceptionToSource(IKsPropertySet* propertySet, float reception, float level, float sendLevel);
+	// Properties of a source for reception. Levels in dB.
+	struct ReceptionProperties {
+		float reception = 1.0f;  // [0, 1]
+		float directLevel = 0.0f;
+		float reverbLevel = 0.0f;
+		float distortionLevel = 0.0f;
+		LONG occlusion = 0;  // mB, high frequencies
+	};
+
+	void ApplyReceptionToSource(IKsPropertySet* propertySet, const ReceptionProperties& properties);
 
 	void ApplyReceptionToRadioSound(void* gameSound);
 

@@ -21,6 +21,7 @@
 #include "input/hotkeys.h"
 #include "occlusion/object_lists.h"
 #include "occlusion/occlusion.h"
+#include "radio/placed_radios.h"
 #include "radio/reception.h"
 #include "reverb/listener.h"
 #include "utils/log.h"
@@ -60,6 +61,13 @@ namespace {
 			if (!sea::radio::InstallReceptionHook()) {
 				SEA_LOG("Error: Could not install radio reception hook.");
 			}
+
+			if (!sea::radio::InstallPlacedRadioHook()) {
+				SEA_LOG("Error: Could not install placed radio hook.");
+			}
+
+			// Interiors read signals only once on entry, so range has to be set before first update.
+			sea::radio::ApplyWeakSignalRange();
 
 			break;
 

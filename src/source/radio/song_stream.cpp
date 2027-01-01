@@ -153,7 +153,7 @@ namespace sea::radio {
 			// There's a Stewie Engine Tweak to change volume by reception which we assume is disabled.
 			// Adjust base volume level by current reception, apply to source.
 			const float level = 20.0f * std::log10(std::max(reception, 0.00001f));
-			ApplyReceptionToSource(propertySet, reception, level, sendLevel);
+			ApplyReceptionToSource(propertySet, {reception, level, sendLevel + level, level, 0});
 
 			if (needsSend != hasSend) {
 				LogSongStreamSend(buffer, propertySet, needsSend, sendLevel);

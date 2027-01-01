@@ -27,24 +27,7 @@ namespace sea::radio {
 		//
 		// Thread: Main
 		void UpdateReception(std::uint8_t signal) {
-			const config::RadioSettings& settings = config::Get().radio;
-
-			auto& staticAtOuterRadius = *reinterpret_cast<float*>(engine::kRadio_StaticAtOuterRadius);
-			static const float vanillaRange = staticAtOuterRadius;
-			static float appliedRange = vanillaRange;
-			float weakSignalRange = vanillaRange;
-
-			if (settings.receptionEffect && settings.weakSignalRange > 0.0f) {
-				weakSignalRange = settings.weakSignalRange;
-			}
-
-			// If weak signal range changed, apply new range.
-			if (weakSignalRange != appliedRange) {
-				staticAtOuterRadius = weakSignalRange;
-				appliedRange = weakSignalRange;
-			}
-
-			if (!settings.receptionEffect) {
+			if (!config::Get().radio.receptionEffect) {
 				g_reception.store(1.0f, std::memory_order_relaxed);
 				return;
 			}
@@ -122,6 +105,21 @@ namespace sea::radio {
 		SEA_LOG("Hooks: Pip-Boy radio signal %08X -> %p", static_cast<unsigned>(target), &Hook_GetSignal);
 
 		return isInstalled;
+	}
+
+	// Applies configured weak signal range to all stations.
+	//
+	// Thread: Main
+	void ApplyWeakSignalRange() {
+		const config::RadioSettings& settings = config::Get().radio;
+		auto& staticAtOuterRadius = *reinterpret_cast<float*>(engine::kRadio_StaticAtOuterRadius);
+		static const float vanillaRange = staticAtOuterRadius;
+
+		if (settings.receptionEffect && settings.weakSignalRange > 0.0f) {
+			staticAtOuterRadius = settings.weakSignalRange;
+		} else {
+			staticAtOuterRadius = vanillaRange;
+		}
 	}
 
 	// Returns reception of Pip-Boy radio, [0, 1].

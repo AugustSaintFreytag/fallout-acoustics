@@ -70,6 +70,7 @@ add_library(SaintsAcoustics SHARED
 	source/occlusion/statistics.cpp
 
 	source/radio/drift.cpp
+	source/radio/placed_radios.cpp
 	source/radio/reception.cpp
 	source/radio/reception_effect.cpp
 	source/radio/song_stream.cpp

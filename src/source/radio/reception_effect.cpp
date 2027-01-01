@@ -5,16 +5,20 @@
 #include "config/settings.h"
 #include "engine/addresses.h"
 #include "engine/sound_flags.h"
+#include "radio/placed_radios.h"
 #include "radio/reception.h"
 #include "reverb/routing.h"
 #include "utils/log.h"
 #include "utils/memory.h"
+#include "utils/threads.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <mutex>
+#include <optional>
+#include <unordered_set>
 
 namespace sea::radio {
 
@@ -22,8 +26,8 @@ namespace sea::radio {
 
 	namespace {
 
-		// Loads distortion effect for Pip-Boy radio when reception is weak.
-		// Returns false if distortion was rejected.
+		// Loads distortion effect for radios with weak reception.
+		// Returns false if distortion was rejected by pipeline.
 		//
 		// Uses FX slot 3.
 		//
@@ -92,10 +96,10 @@ namespace sea::radio {
 			return true;
 		}
 
-		// Sets the send of a source into distortion. Level is in dB.
+		// Sets the send of a source into distortion. Level in dB, occlusion in mB.
 		//
 		// Thread: Any
-		void SetDistortionSend(IKsPropertySet* propertySet, float level, float distortionShare) {
+		void SetDistortionSend(IKsPropertySet* propertySet, float level, float distortionShare, long occlusion) {
 			// OpenAL Soft writes one entry for each of 4 FX slots, in slot order.
 			eax::SourceSendProperties activeSends[4]{};
 
@@ -104,18 +108,24 @@ namespace sea::radio {
 			}
 
 			const float distortionLevel = level + 20.0f * std::log10(std::max(distortionShare, 0.00001f));
-			const eax::SourceSendProperties send{eax::kFXSlot3, eax::DecibelsToMillibels(distortionLevel), 0};
+
+			// OpenAL Soft only applies occlusion to direct path and effect slot 0.
+			// Premultiply distorted sound by occlusion to equalize.
+
+			const float occlusionLoss = occlusion * config::Get().occlusion.lfRatio;  // mB
+			const long occlusionLossHF = std::clamp(std::lround(occlusion - occlusionLoss), eax::kMinLevel, 0L);
+			const eax::SourceSendProperties send{eax::kFXSlot3, eax::DecibelsToMillibels(distortionLevel + occlusionLoss / 100.0f), occlusionLossHF};
 
 			if (activeSends[3].send != send.send || activeSends[3].sendHF != send.sendHF) {
 				eax::SetProperty(propertySet, eax::kSource, eax::kSource_SendParameters, &send, sizeof(send), "reception distortion level");
 			}
 		}
 
-		// Applies given reception to static loop of Pip-Boy radio.
+		// Applies given reception to static loop of a radio. Occlusion in mB.
 		//
 		// Thread: Audio
-		void ApplyReceptionToStatic(void* gameSound, IKsPropertySet* propertySet, float reception) {
-			// Every new static loop starts with full attenuation of sound form.
+		void ApplyReceptionToStatic(void* gameSound, IKsPropertySet* propertySet, float reception, long occlusion) {
+			// Every new static loop starts at full attenuation set via sound form.
 			static std::uint16_t originalAttenuation = 0;
 
 			const float weakness = 1.0f - std::clamp(reception, 0.0f, 1.0f);
@@ -137,13 +147,13 @@ namespace sea::radio {
 			}
 
 			// Station and static share the same distortion effect (which makes enough audible sense).
-			// We hear either music or static but never just silence.
-			// Quieter station leaves more headroom for static, like automatic gain of real receiver.
-			SetDistortionSend(propertySet, 0.0f, distortionShare);
+			// We want to hear either music/broadcast or static but never just dip into silence.
+			// Quieter station leaves more headroom for static, like automatic gain of a real receiver.
+			SetDistortionSend(propertySet, 0.0f, distortionShare, occlusion);
 		}
 
-		// Cuts high frequencies of a source by given loss, in mB. 
-		// Returns false if set-up fails.
+		// Cuts high frequencies of a source by the given loss value, in mB. 
+		// Returns false if effect property set fails.
 		//
 		// Thread: Any
 		bool ApplyReceptionToHighFrequencies(IKsPropertySet* propertySet, long highFrequencyLoss) {
@@ -192,13 +202,38 @@ namespace sea::radio {
 			}
 		}
 
+		// Applies reception to given placed radio sound.
+		//
+		// Thread: Audio
+		void ApplyReceptionToPlacedRadio(void* gameSound, IKsPropertySet* propertySet, const PlacedRadioSound& placedRadioSound) {
+			const config::Settings& settings = config::Get();
+			eax::OcclusionProperties occlusion{};
+
+			if (settings.occlusion.enabled && !eax::GetProperty(propertySet, eax::kSource, eax::kSource_OcclusionParameters, &occlusion, sizeof(occlusion))) {
+				occlusion.occlusion = 0;
+			}
+
+			if (placedRadioSound.isStatic) {
+				ApplyReceptionToStatic(gameSound, propertySet, placedRadioSound.reception, occlusion.occlusion);
+				return;
+			}
+
+			ReceptionProperties properties{placedRadioSound.reception, 0.0f, settings.spatialization.sends.radio3D, 0.0f, occlusion.occlusion};
+
+			// If we apply acoustic space reverb, set direct level to radio level.
+			if (settings.spatialization.enabled) {
+				properties.directLevel = settings.sources.radioLevel;
+			}
+
+			ApplyReceptionToSource(propertySet, properties);
+		}
+
 	}
 
-	// Applies given reception to level, high frequencies, distortion, and reverb send of source.
-	// The given levels are provided in dB.
+	// Applies given reception properties to level, high frequencies, distortion, and reverb send of source.
 	//
 	// Thread: Any
-	void ApplyReceptionToSource(IKsPropertySet* propertySet, float reception, float level, float sendLevel) {
+	void ApplyReceptionToSource(IKsPropertySet* propertySet, const ReceptionProperties& properties) {
 		static std::atomic<bool> isUnavailable{false};
 
 		if (isUnavailable.load(std::memory_order_relaxed)) {
@@ -209,58 +244,90 @@ namespace sea::radio {
 		constexpr float maxCleanLoss = -8.0f;  // dB, at no reception, in favor of the distorted signal
 		constexpr float maxSendLoss = -6.0f;  // dB, at no reception
 
-		const float weakness = 1.0f - std::clamp(reception, 0.0f, 1.0f);
+		const float weakness = 1.0f - std::clamp(properties.reception, 0.0f, 1.0f);
 		const long highFrequencyLoss = static_cast<long>(std::lround(maxHighFrequencyLoss * weakness * 100.0f));
 
-		// If EAX does not answer, sources stay clear for session.
+		// If backend rejects effects, mark as unavailable.
 		if (!ApplyReceptionToHighFrequencies(propertySet, highFrequencyLoss)) {
 			isUnavailable.store(true, std::memory_order_relaxed);
-
 			return;
 		}
 
-		const bool needsDistortion = weakness > 0.0f && LoadDistortionEffect(propertySet);
 		float cleanLoss = 0.0f;
 
-		if (needsDistortion) {
+		const bool shouldReceiveDistortion = weakness > 0.0f && LoadDistortionEffect(propertySet);
+
+		if (shouldReceiveDistortion) {
 			cleanLoss = maxCleanLoss * weakness;
 		}
 
-		ApplyReceptionToDirectLevel(propertySet, level + cleanLoss);
+		ApplyReceptionToDirectLevel(propertySet, properties.directLevel + cleanLoss);
 
 		eax::ActiveFXSlots slots{};
 
-		if (!SetDistortionSlot(propertySet, needsDistortion, slots)) {
+		if (!SetDistortionSlot(propertySet, shouldReceiveDistortion, slots)) {
 			return;
 		}
 
 		// If source feeds reverb, reverb send is also processed to lose same frequency range. 
 		if (slots.slots[0] == eax::kFXSlot0) {
-			ApplyReceptionToReverbSend(propertySet, sendLevel + level + maxSendLoss * weakness, highFrequencyLoss);
+			ApplyReceptionToReverbSend(propertySet, properties.reverbLevel + maxSendLoss * weakness, highFrequencyLoss);
 		}
 
-		if (needsDistortion) {
-			// Distorted signal reaches full share at reception of one third.
+		if (shouldReceiveDistortion) {
+			// Distorted signal reaches full share at reception of 1/3.
 			const float distortionShare = std::min(weakness * 1.5f, 1.0f);
-			SetDistortionSend(propertySet, level, distortionShare);
+			SetDistortionSend(propertySet, properties.distortionLevel, distortionShare, properties.occlusion);
 		}
 	}
 
-	// Applies current reception to sound of Pip-Boy radio.
+	// Applies current reception to a radio-broadcast sound.
 	//
 	// Thread: Audio
 	void ApplyReceptionToRadioSound(void* gameSound) {
 		const std::uint32_t soundFlags = Field<std::uint32_t>(gameSound, engine::kSound_TypeFlags);
 
-		if (!(soundFlags & engine::kSound_Radio) || reverb::IsWorldRadio(soundFlags)) {
+		if (!(soundFlags & engine::kSound_Radio)) {
 			return;
+		}
+
+		std::optional<PlacedRadioSound> placedRadioSound;
+
+		if (reverb::IsWorldRadio(soundFlags)) {
+			if (!threads::IsAudioThread()) {
+				return;
+			}
+
+			const std::uint32_t soundId = Field<std::uint32_t>(gameSound, engine::kSound_ID);
+			placedRadioSound = GetPlacedRadioSound(soundId);
+
+			if (!placedRadioSound) {
+				return;
+			}
+
+			// Clear sounds are sounds sent out at full reception that need no further EAX calls.
+			static std::unordered_set<std::uint32_t> clearSounds;
+			constexpr std::size_t maxClearSounds = 1024;
+
+			if (placedRadioSound->reception < 1.0f) {
+				clearSounds.erase(soundId);
+			} else {
+				// Clear sound pool if at max capacity.
+				if (clearSounds.size() >= maxClearSounds) {
+					clearSounds.clear();
+				}
+
+				if (!clearSounds.insert(soundId).second) {
+					return;
+				}
+			}
 		}
 
 		constexpr std::uint32_t staticFlags = engine::kSound_Loop | engine::kSound_SystemSound;
 		const bool isStatic = (soundFlags & staticFlags) == staticFlags;
 
 		// If sound is radio alert from Pip-Boy itself, skip reception.
-		if (!isStatic && (soundFlags & staticFlags)) {
+		if (!placedRadioSound && !isStatic && (soundFlags & staticFlags)) {
 			return;
 		}
 
@@ -277,11 +344,13 @@ namespace sea::radio {
 			return;
 		}
 
-		if (isStatic) {
-			ApplyReceptionToStatic(gameSound, propertySet, GetReception());
+		if (placedRadioSound) {
+			ApplyReceptionToPlacedRadio(gameSound, propertySet, *placedRadioSound);
+		} else if (isStatic) {
+			ApplyReceptionToStatic(gameSound, propertySet, GetReception(), 0);
 		} else {
-			// Engine already lowers volume with signal. Level stays at 0 dB.
-			ApplyReceptionToSource(propertySet, GetReception(), 0.0f, config::Get().spatialization.sends.radio2D);
+			// Engine already lowers volume with signal, keep level at 0 dB.
+			ApplyReceptionToSource(propertySet, {GetReception(), 0.0f, config::Get().spatialization.sends.radio2D, 0.0f, 0});
 		}
 
 		propertySet->Release();

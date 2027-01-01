@@ -252,7 +252,7 @@ namespace sea::config {
 		// Plays a debug tone to auralize (cool term) occlusion between object and camera.
 		bool occlusionBeep = false;
 
-		// Logs signal and reception of Pip-Boy radio once per second.
+		// Logs signal and reception of radios, once per second.
 		bool logReception = false;
 
 		// Logs measured space and discovered environment after each sweep.
