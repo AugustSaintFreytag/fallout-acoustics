@@ -19,25 +19,25 @@ namespace sea::config {
 	// Properties for levels and distance attenuation of sound sources.
 	struct SourceSettings {
 		// Levels in dB, [-100, +10]. 0 = unchanged.
-		float radioLevel = 0.0f;  // Radios placed in the world
-		float ambienceLevel = 0.0f;  // Region sounds and sounds in `sound\fx\amb\`
-		float explosionsLevel = 0.0f;  // Sounds in `sound\fx\fx\explosion\`
+		float radioLevel = 3.5f;  // Radios placed in the world
+		float ambienceLevel = -2.0f;  // Region sounds and sounds in `sound\fx\amb\`
+		float explosionsLevel = 2.0f;  // Sounds in `sound\fx\fx\explosion\`
 
 		// Factor on the min and max attenuation distance of each 3D sound. 2.0 = sounds carry twice as far.
-		float attenuationFactor = 1.0f;
+		float attenuationFactor = 1.25f;
 	};
 
 	// A set of reverb send levels for sound categories, in dB.
 	struct SendLevels {
-		float voice3D = 0.0f;	// NPCs and player
+		float voice3D = -3.0f;	// NPCs and player
 		float voice2D = -3.0f;	// NPCs in dialogue
 		float weapons = 0.0f;	// Gunshots, reloads, jams
-		float footsteps = -6.0f; // NPC and player footsteps
-		float loops3D = -6.0f;	// Object ambient sounds
+		float footsteps = 0.0f; // NPC and player footsteps
+		float loops3D = 0.0f;	// Object ambient sounds
 		float loops2D = kSendOff;	// Room tone, UI
 		float region = kSendOff;	// Ambience, wind, weather
 		float radio3D = 0.0f;	// Radio in world
-		float radio2D = kSendOff;  // Radio in Pip-Boy, holotapes
+		float radio2D = -6.0f;  // Radio in Pip-Boy, holotapes
 		float default3D = 0.0f;	// Fallback
 		float default2D = 0.0f; // Fallback
 	};
@@ -71,7 +71,7 @@ namespace sea::config {
 		// Key that toggles the reverb bypass. DirectInput scan code (DIK_END), 0 = no key
 		int bypassKey = 0xCF;
 
-		std::uint32_t interiorFallback = 26;  // ANAM for an interior without an acoustic space (MediumRoom)
+		std::uint32_t interiorFallback = 27;  // ANAM for an interior without an acoustic space (LargeRoom)
 		std::uint32_t exteriorFallback = 18;  // ANAM for an exterior without an acoustic space (City)
 
 		SendLevels sends;
@@ -94,10 +94,10 @@ namespace sea::config {
 
 	// Properties for sound occlusion values.
 	struct OcclusionSettings {
-		bool enabled = false;
+		bool enabled = true;
 
 		// High-frequency attenuation of one wall layer between listener and sound, in dB.
-		float wallLevel = 12.0f;
+		float wallLevel = 8.0f;
 
 		// Highest attenuation of all wall layers together, in dB.
 		float maxOcclusion = 60.0f;
@@ -112,45 +112,48 @@ namespace sea::config {
 		
 		float minOccluderSize = 128.0f;  // Game units. Smaller references never occlude, except doors.
 
-		int rayBudget = 64;  // Casts per frame
+		int rayBudget = 128;  // Casts per frame
 		
 		float refreshInterval = 0.1f;  // Seconds between probes of the same sound
 
 		// Seconds for rising occlusion to reach 95% of the target.
-		float attackTime = 0.06f;
+		float attackTime = 0.5f;
 
 		// Seconds for falling occlusion to reach 95% of the target.
-		float releaseTime = 0.25f;
+		float releaseTime = 0.5f;
 
 		int bypassKey = 0;  // DirectInput scan code, 0 = unbound
+
+		// Cutoff of underwater muffling. 0 = off.
+		float underwaterCutoff = 500.0f;  // Hz, [200, 800]
 	};
 
 	// Properties for loud sounds like gunfire and explosions.
 	struct ImpactSettings {
-		bool deverb = false;
+		bool deverb = true;
 
 		float keepFraction = 0.5f;  // Of the sound length, (0, 1]
-		float fadeThreshold = 3.0f;  // dB below the peak. Fade starts once the level stays below.
+		float fadeThreshold = 8.0f;  // dB below the peak. Fade starts once the level stays below.
 		float maxFadeDelay = 0.25f;  // Seconds after the peak
-		float decayRate = 120.0f;  // dB per second
+		float decayRate = 85.0f;  // dB per second
 		float repeatRejectLevel = 6.0f;  // dB below the peak. A later peak at this level counts as another shot.
 
 		// Second reverb (FX slot 2) for gunfire and explosions in exteriors, derived from the listener environment preset.
-		bool exteriorTail = false;
-		float tailDecayFactor = 2.0f;
-		float tailReflectionsDelay = 0.1f;  // Seconds, added
-		float tailDiffusionFactor = 0.5f;
-		float tailHFRatioFactor = 0.7f;
-		float tailLateLevel = 12.0f;  // dB, added to the late reverb level
+		bool exteriorTail = true;
+		float tailDecayFactor = 6.0f;
+		float tailReflectionsDelay = 0.25f;  // Seconds, added
+		float tailDiffusionFactor = 0.85f;
+		float tailHFRatioFactor = 0.75f;
+		float tailLateLevel = 6.0f;  // dB, added to the late reverb level
 
 		// Send into the tail by distance between listener and sound. 2D sounds use the near level.
-		float tailNearSend = -9.0f;  // dB
+		float tailNearSend = 0.0f;  // dB
 		float tailFarSend = 0.0f;  // dB
 		float tailNearDistance = 1024.0f;  // Game units
 		float tailFarDistance = 8192.0f;  // Game units
 
 		// Toggles the threshold shift, a lower level during continuous gunfire of the player.
-		bool thresholdShift = false;
+		bool thresholdShift = true;
 		float thresholdShiftAttack = 0.5f;  // Seconds of continuous gunfire to reach full attenuation
 		float thresholdShiftSustain = 0.25f;  // Seconds after gunfire stopped until the decay starts
 		float thresholdShiftDecay = 1.0f;  // Seconds from full attenuation back to 0 dB
@@ -171,7 +174,7 @@ namespace sea::config {
 		bool openCloseSounds = true;
 
 		// Seconds added to the total time the Pip-Boy shows for a holotape. [-10, +30]
-		float holotapeDurationOffset = 0.0f;
+		float holotapeDurationOffset = 2.0f;
 	};
 
 	// Properties for debugging.
@@ -186,13 +189,13 @@ namespace sea::config {
 		std::uint32_t numberOfReadbacks = 0;
 
 		// Logs all sounds played by the engine.
-		bool logSoundPlay = true;
+		bool logSoundPlay = false;
 
 		// Logs every sound environment change.
-		bool logSoundEnvironment = true;
+		bool logSoundEnvironment = false;
 
 		// Scans the first n played sounds for DirectSound COM pointers.
-		std::uint32_t numberOfLayoutProbes = 32;
+		std::uint32_t numberOfLayoutProbes = 0;
 
 		// Sends reverb and source properties of a sound as deferred sets.
 		// The last set of each sound commits all deferred sets at one time.
@@ -204,7 +207,7 @@ namespace sea::config {
 
 		// Logs face cover of each speaking actor, with worn items in head equipment slots.
 		// Face cover detection is used to determine pre-filters for voice modulation.
-		bool logVoiceCover = true;
+		bool logVoiceCover = false;
 
 		// Logs each gunshot buffer once, deverbed or rejected, with the reason for a rejection.
 		bool logGunshots = false;

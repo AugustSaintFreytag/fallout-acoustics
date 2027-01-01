@@ -3,6 +3,7 @@
 #include "audio/eax.h"
 #include "audio/eax_property.h"
 #include "config/settings.h"
+#include "effects/underwater.h"
 #include "engine/addresses.h"
 #include "engine/sound_flags.h"
 #include "radio/placed_radios.h"
@@ -32,7 +33,7 @@ namespace sea::radio {
 		// Uses FX slot 3.
 		//
 		// Thread: Any
-		bool LoadDistortionEffect(IKsPropertySet* propertySet) {
+		bool LoadDistortionEffect(IKsPropertySet* propertySet, bool isReload = false) {
 			static std::mutex mutex;
 			static bool isLoaded = false;
 			static bool isRejected = false;
@@ -45,6 +46,10 @@ namespace sea::radio {
 			const long gain = std::clamp(static_cast<long>(std::lround(gainLevel * 100.0f)), -6000L, 0L);
 
 			const std::lock_guard lock(mutex);
+
+			if (isReload) {
+				isLoaded = false;
+			}
 
 			if (isRejected || (isLoaded && gain == appliedGain)) {
 				return !isRejected;
@@ -138,6 +143,10 @@ namespace sea::radio {
 			// Boost static to fill head room when music gets attenuated. 
 			const float boost = distortionShare * (originalAttenuation + config::Get().radio.receptionStatic * 100.0f);
 			attenuation = static_cast<std::uint16_t>(std::lround(std::clamp(originalAttenuation - boost, 0.0f, 10000.0f)));
+
+			if (effects::IsUnderwaterMufflingActive()) {
+				return;
+			}
 
 			const bool needsDistortion = weakness > 0.0f && LoadDistortionEffect(propertySet);
 			eax::ActiveFXSlots slots{};
@@ -240,6 +249,18 @@ namespace sea::radio {
 			return;
 		}
 
+		if (effects::IsUnderwaterMufflingActive()) {
+			ApplyReceptionToDirectLevel(propertySet, properties.directLevel);
+
+			eax::ActiveFXSlots activeSlots{};
+
+			if (eax::GetProperty(propertySet, eax::kSource, eax::kSource_ActiveFXSlotID, &activeSlots, sizeof(activeSlots)) && activeSlots.slots[0] == eax::kFXSlot0) {
+				ApplyReceptionToReverbSend(propertySet, properties.reverbLevel, 0);
+			}
+
+			return;
+		}
+
 		constexpr float maxHighFrequencyLoss = -30.0f;  // dB, at no reception
 		constexpr float maxCleanLoss = -8.0f;  // dB, at no reception, in favor of the distorted signal
 		constexpr float maxSendLoss = -6.0f;  // dB, at no reception
@@ -279,6 +300,13 @@ namespace sea::radio {
 			const float distortionShare = std::min(weakness * 1.5f, 1.0f);
 			SetDistortionSend(propertySet, properties.distortionLevel, distortionShare, properties.occlusion);
 		}
+	}
+
+	// Loads the radio distortion into FX slot 3 again.
+	//
+	// Thread: Any
+	void ResetDistortionEffect(IKsPropertySet* propertySet) {
+		LoadDistortionEffect(propertySet, true);
 	}
 
 	// Applies current reception to a radio-broadcast sound.

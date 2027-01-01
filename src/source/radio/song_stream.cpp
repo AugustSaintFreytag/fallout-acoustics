@@ -4,6 +4,7 @@
 #include "audio/eax.h"
 #include "audio/eax_property.h"
 #include "config/settings.h"
+#include "effects/underwater.h"
 #include "engine/addresses.h"
 #include "radio/reception.h"
 #include "radio/reception_effect.h"
@@ -129,7 +130,7 @@ namespace sea::radio {
 			const bool hasSend = activeSlots.slots[0] == eax::kFXSlot0;
 
 			if (needsSend != hasSend) {
-				eax::ActiveFXSlots slots{};
+				eax::ActiveFXSlots slots{{eax::kNull, activeSlots.slots[1]}};
 
 				if (needsSend) {
 					slots.slots[0] = eax::kFXSlot0;
@@ -154,6 +155,11 @@ namespace sea::radio {
 			// Adjust base volume level by current reception, apply to source.
 			const float level = 20.0f * std::log10(std::max(reception, 0.00001f));
 			ApplyReceptionToSource(propertySet, {reception, level, sendLevel + level, level, 0});
+
+			// Game music stays clear under water, like any other music.
+			if (isRadioOn) {
+				effects::ApplyUnderwaterMufflingToBuffer(reinterpret_cast<std::uintptr_t>(buffer));
+			}
 
 			if (needsSend != hasSend) {
 				LogSongStreamSend(buffer, propertySet, needsSend, sendLevel);

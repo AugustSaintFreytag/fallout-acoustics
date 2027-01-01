@@ -102,6 +102,7 @@ namespace sea::engine {
 	constexpr std::uintptr_t kAudioManager_NumberOfCacheLoadTasks = 0x12C;  // Number of entries in list at +0x124 (decomp, JIP list124)
 	constexpr std::uintptr_t kAudioManager_Volumes = 0x140;  // float[12], sound categories: Master, Footsteps, Voice, Effects, Music, Radio, secondaries (JIP)
 	constexpr std::uintptr_t kAudioManager_MuteMask = 0x170;  // UInt32, type flags muted for all sounds (EXE: mute message 0xADF6E2)
+	constexpr std::uintptr_t kAudioManager_ListenerUnderwater = 0x175;  // UInt8 (EXE: IsListenerUnderwater 0xAD7C50)
 	constexpr std::uintptr_t kAudioManager_PauseEntries = 0x178;  // 8-byte entries, state UInt16 at +4, 0 = free (decomp AddSlot)
 	constexpr std::uintptr_t kAudioManager_NumberOfPauseEntries = 0x17C;
 	constexpr std::uintptr_t kAudioManager_NextSoundId = 0x180;  // (JIP)

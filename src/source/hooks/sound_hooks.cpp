@@ -11,6 +11,7 @@
 #include "effects/distance.h"
 #include "effects/gunshot_filter.h"
 #include "effects/holotape_filter.h"
+#include "effects/underwater.h"
 #include "effects/voice_filter.h"
 #include "engine/addresses.h"
 #include "occlusion/apply.h"
@@ -52,6 +53,7 @@ namespace sea::hooks {
 			debug::EndRouteTiming(routeStartTime);
 
 			occlusion::OnSoundPlay(sound);
+			effects::ApplyUnderwaterMuffling(sound, true);
 			debug::ApplyTestOcclusionOnPlay(sound);
 			debug::OnSoundStarted(sound, route);
 
@@ -75,6 +77,11 @@ namespace sea::hooks {
 			occlusion::OnSoundUpdate(sound);
 			reverb::OnThresholdShiftUpdate(sound);
 			radio::ApplyReceptionToRadioSound(sound);
+
+			if (threads::IsAudioThread()) {
+				effects::ApplyUnderwaterMuffling(sound, false);
+			}
+
 			debug::ApplyTestOcclusionOnUpdate(sound);
 
 			return g_originalUpdate(sound, timeDelta);
@@ -86,6 +93,7 @@ namespace sea::hooks {
 
 			return (
 				settings.occlusion.enabled ||
+				settings.occlusion.underwaterCutoff > 0.0f ||
 				settings.impacts.thresholdShift ||
 				settings.radio.receptionEffect ||
 				settings.debug.probeSoundUpdate ||

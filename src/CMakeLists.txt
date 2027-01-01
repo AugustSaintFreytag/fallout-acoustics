@@ -37,6 +37,7 @@ add_library(SaintsAcoustics SHARED
 	source/effects/holotape_filter.cpp
 	source/effects/mask_filter.cpp
 	source/effects/tape_filter.cpp
+	source/effects/underwater.cpp
 	source/effects/voice_cover.cpp
 	source/effects/voice_filter.cpp
 

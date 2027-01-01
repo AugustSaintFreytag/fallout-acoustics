@@ -14,6 +14,8 @@ namespace sea::audio {
 
 	bool IsDSOALLoaded();
 
+	IKsPropertySet* GetPropertySetFromBuffer(std::uint32_t buffer);
+
 	std::uintptr_t DSoundBegin();
 	std::uintptr_t DSoundEnd();
 

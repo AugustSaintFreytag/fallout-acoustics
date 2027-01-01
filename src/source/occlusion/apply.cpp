@@ -4,6 +4,7 @@
 #include "audio/eax.h"
 #include "audio/eax_property.h"
 #include "config/settings.h"
+#include "effects/underwater.h"
 #include "engine/addresses.h"
 #include "engine/sound_flags.h"
 #include "occlusion/occlusion.h"
@@ -29,7 +30,7 @@ namespace sea::occlusion {
 		constexpr float kVoiceHeight = 110;
 
 		// Minimum change of occlusion for a new set.
-		constexpr LONG kMinStepMillibels = 50;
+		constexpr long kMinStepMillibels = 50;
 
 		// Minimum time between two occlusion sets.
 		constexpr double kMinSetIntervalMilliseconds = 8.0;
@@ -40,7 +41,7 @@ namespace sea::occlusion {
 
 		struct SoundState {
 			float currentMillibels = 0.0f;
-			LONG appliedMillibels = 0;
+			long appliedMillibels = 0;
 			bool applied = false;
 			bool hasTarget = false;  // False until the main thread's first result
 			std::int64_t lastStepTime = 0;
@@ -51,7 +52,7 @@ namespace sea::occlusion {
 		std::unordered_map<std::uint32_t, SoundState> g_states;
 
 		// Sets EAX occlusion on the buffer of a sound. Returns true on success.
-		bool SetOcclusion(void* sound, LONG occlusionMillibels) {
+		bool SetOcclusion(void* sound, long occlusionMillibels) {
 			const std::uint32_t buffer = Field<std::uint32_t>(sound, engine::kWin32Sound_Buffer);
 
 			if (!audio::IsDSoundObject(buffer)) {
@@ -88,15 +89,16 @@ namespace sea::occlusion {
 				return 1.0f;
 			}
 
-			// Three time constants leave e^-3 (about 5%) of the distance.
+			// Three time constants leave e^-3 (around 5%) of the distance.
 			const float timeConstant = seconds / 3.0f;
+			const float smoothingFactor = 1.0f - std::exp(-elapsedSeconds / timeConstant);
 
-			return 1.0f - std::exp(-elapsedSeconds / timeConstant);
+			return smoothingFactor;
 		}
 
 		// Reads the occlusion target of a sound, or 0 while bypassed.
 		// Returns false if the sound has no target yet.
-		bool ReadTarget(std::uint32_t soundId, LONG& targetMillibels) {
+		bool ReadTarget(std::uint32_t soundId, long& targetMillibels) {
 			std::int32_t registryTarget = 0;
 
 			if (!GetTarget(soundId, registryTarget)) {
@@ -105,7 +107,7 @@ namespace sea::occlusion {
 
 			targetMillibels = registryTarget;
 
-			if (IsBypassed()) {
+			if (IsBypassed() || effects::IsUnderwaterMufflingActive()) {
 				targetMillibels = 0;
 			}
 
@@ -142,7 +144,7 @@ namespace sea::occlusion {
 			SoundState& state = g_states[soundId];
 			const std::int64_t now = timing::Now();
 
-			LONG targetMillibels = 0;
+			long targetMillibels = 0;
 			const bool knownTarget = ReadTarget(soundId, targetMillibels);
 
 			if (knownTarget && !state.hasTarget) {
@@ -159,7 +161,7 @@ namespace sea::occlusion {
 
 			state.lastStepTime = now;
 
-			const LONG desiredMillibels = std::lround(state.currentMillibels);
+			const long desiredMillibels = std::lround(state.currentMillibels);
 
 			// If sound starts to play, occlusion is always set, as a reused buffer can hold an old value.
 			if (!isPlay && state.applied && desiredMillibels == state.appliedMillibels) {
