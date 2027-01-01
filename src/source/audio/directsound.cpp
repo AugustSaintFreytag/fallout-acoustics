@@ -49,6 +49,25 @@ namespace sea::audio {
 		return GetModuleHandleA("dsoal-aldrv.dll") != nullptr;
 	}
 
+	// Returns the EAX property set of a given DirectSound buffer.
+	// Returns null if the buffer has none. 
+	// 
+	// Note: Property sets returned here need to be manually releases.
+	IKsPropertySet* GetPropertySetFromBuffer(std::uint32_t buffer) {
+		if (!IsDSoundObject(buffer) || !IsDSOALLoaded()) {
+			return nullptr;
+		}
+
+		IKsPropertySet* propertySet = nullptr;
+		const HRESULT result = reinterpret_cast<IUnknown*>(buffer)->QueryInterface(IID_IKsPropertySet, reinterpret_cast<void**>(&propertySet));
+
+		if (FAILED(result)) {
+			return nullptr;
+		}
+
+		return propertySet;
+	}
+
 	// Returns the start of the `dsound.dll` address range, or 0 if not loaded.
 	std::uintptr_t DSoundBegin() {
 		return DSoundRange().begin;
