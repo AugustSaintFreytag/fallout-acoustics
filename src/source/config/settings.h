@@ -123,6 +123,9 @@ namespace sea::config {
 		float releaseTime = 0.25f;
 
 		int bypassKey = 0;  // DirectInput scan code, 0 = unbound
+
+		// Cutoff of underwater muffling. 0 = off.
+		float underwaterCutoff = 350.0f;  // Hz, [200, 800]
 	};
 
 	// Properties for loud sounds like gunfire and explosions.

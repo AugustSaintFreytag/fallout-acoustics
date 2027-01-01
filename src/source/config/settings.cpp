@@ -189,6 +189,13 @@ namespace sea::config {
 			occlusion.attackTime = ReadFloat(iniPath, "Occlusion", "fAttackTime", occlusion.attackTime);
 			occlusion.releaseTime = ReadFloat(iniPath, "Occlusion", "fReleaseTime", occlusion.releaseTime);
 			occlusion.bypassKey = ReadInt(iniPath, "Occlusion", "iBypassKey", occlusion.bypassKey);
+
+			const float underwaterCutoff = ReadFloat(iniPath, "Occlusion", "fUnderwaterCutoff", occlusion.underwaterCutoff);
+			occlusion.underwaterCutoff = 0.0f;
+
+			if (underwaterCutoff > 0.0f) {
+				occlusion.underwaterCutoff = std::clamp(underwaterCutoff, 200.0f, 800.0f);
+			}
 		}
 
 		void LoadImpacts(const char* iniPath, Settings& settings) {
@@ -398,6 +405,7 @@ namespace sea::config {
 			const LoadTimeSwitch switches[] = {
 				{"[Vocals] bEnabled", previous.vocals.enabled, next.vocals.enabled},
 				{"[Occlusion] bEnabled", previous.occlusion.enabled, next.occlusion.enabled},
+				{"[Occlusion] fUnderwaterCutoff", previous.occlusion.underwaterCutoff > 0.0f, next.occlusion.underwaterCutoff > 0.0f},
 				{"[Fixes] bFixDoubleOpenCloseSounds", previous.fixes.openCloseSounds, next.fixes.openCloseSounds},
 				{"[Debug] bLogSoundEnvironment", previous.debug.logSoundEnvironment, next.debug.logSoundEnvironment},
 				{"[Debug] bProbeSoundRequests", previous.debug.probeSoundRequests, next.debug.probeSoundRequests},
