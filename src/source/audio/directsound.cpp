@@ -52,7 +52,7 @@ namespace sea::audio {
 	// Returns the EAX property set of a given DirectSound buffer.
 	// Returns null if the buffer has none. 
 	// 
-	// Note: Property sets returned here need to be manually releases.
+	// Note: Property sets returned here need to be manually released.
 	IKsPropertySet* GetPropertySetFromBuffer(std::uint32_t buffer) {
 		if (!IsDSoundObject(buffer) || !IsDSOALLoaded()) {
 			return nullptr;
