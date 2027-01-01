@@ -14,6 +14,8 @@
 #include "effects/voice_filter.h"
 #include "engine/addresses.h"
 #include "occlusion/apply.h"
+#include "radio/reception_effect.h"
+#include "radio/song_stream.h"
 #include "reverb/reverb.h"
 #include "reverb/threshold_shift.h"
 #include "utils/log.h"
@@ -59,6 +61,8 @@ namespace sea::hooks {
 
 			const bool result = g_originalPlay(sound, loop);
 
+			radio::InstallSongStreamHook(sound);
+
 			debug::OnSoundPlayed(sound, loop, route);
 			debug::OnCutoutSoundStarted(sound, result);
 
@@ -70,6 +74,7 @@ namespace sea::hooks {
 			debug::OnSoundUpdate(sound);
 			occlusion::OnSoundUpdate(sound);
 			reverb::OnThresholdShiftUpdate(sound);
+			radio::ApplyReceptionToRadioSound(sound);
 			debug::ApplyTestOcclusionOnUpdate(sound);
 
 			return g_originalUpdate(sound, timeDelta);
@@ -82,6 +87,7 @@ namespace sea::hooks {
 			return (
 				settings.occlusion.enabled ||
 				settings.impacts.thresholdShift ||
+				settings.radio.receptionEffect ||
 				settings.debug.probeSoundUpdate ||
 				settings.debug.testOcclusion != 0);
 		}

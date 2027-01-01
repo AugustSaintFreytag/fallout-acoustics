@@ -21,6 +21,8 @@
 #include "input/hotkeys.h"
 #include "occlusion/object_lists.h"
 #include "occlusion/occlusion.h"
+#include "radio/placed_radios.h"
+#include "radio/reception.h"
 #include "reverb/listener.h"
 #include "utils/log.h"
 #include "utils/threads.h"
@@ -54,6 +56,19 @@ namespace {
 		case NVSEMessagingInterface::kMessage_DeferredInit:
 			sea::occlusion::LoadObjectLists();
 			sea::effects::LoadFaceCoverLists();
+
+			// Engine Tweaks patches same calls while plugins load. Reception hook has to follow after.
+			if (!sea::radio::InstallReceptionHook()) {
+				SEA_LOG("Error: Could not install radio reception hook.");
+			}
+
+			if (!sea::radio::InstallPlacedRadioHook()) {
+				SEA_LOG("Error: Could not install placed radio hook.");
+			}
+
+			// Interiors read signals only once on entry, so range has to be set before first update.
+			sea::radio::ApplyWeakSignalRange();
+
 			break;
 
 		case NVSEMessagingInterface::kMessage_PostLoadGame:

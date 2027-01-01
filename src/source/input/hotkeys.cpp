@@ -7,6 +7,7 @@
 #include "engine/ui.h"
 #include "occlusion/object_lists.h"
 #include "occlusion/occlusion.h"
+#include "radio/reception.h"
 #include "reverb/reverb.h"
 
 #include <Windows.h>
@@ -144,6 +145,7 @@ namespace sea::input {
 			config::Reload();
 			occlusion::LoadObjectLists();
 			effects::LoadFaceCoverLists();
+			radio::ApplyWeakSignalRange();
 			engine::ShowNotification("Acoustics Settings: Reloaded");
 		}
 

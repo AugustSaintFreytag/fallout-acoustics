@@ -293,6 +293,7 @@ namespace sea::config {
 			debug.probePickThreads = ReadBool(iniPath, "Debug", "bProbePickThreads", debug.probePickThreads);
 			debug.logOcclusion = ReadBool(iniPath, "Debug", "bLogOcclusion", debug.logOcclusion);
 			debug.occlusionBeep = ReadBool(iniPath, "Debug", "bOcclusionBeep", debug.occlusionBeep);
+			debug.logReception = ReadBool(iniPath, "Debug", "bLogReception", debug.logReception);
 			debug.logSpaceDiscovery = ReadBool(iniPath, "Debug", "bLogSpaceDiscovery", debug.logSpaceDiscovery);
 			debug.showSpaceDiscovery = ReadBool(iniPath, "Debug", "bShowSpaceDiscovery", debug.showSpaceDiscovery);
 		}
@@ -301,6 +302,10 @@ namespace sea::config {
 			const SourceSettings& sources = settings.sources;
 
 			SEA_LOG("Config sources: Radio=%.1fdB Ambience=%.1fdB Explosions=%.1fdB AttenuationFactor=%.2f", sources.radioLevel, sources.ambienceLevel, sources.explosionsLevel, sources.attenuationFactor);
+
+			const RadioSettings& radio = settings.radio;
+
+			SEA_LOG("Config radio: ReceptionEffect=%d ReceptionDistortion=%+.1fdB ReceptionStatic=%+.1fdB ReceptionFading=%.2f WeakSignalRange=%.2f Log=%d", radio.receptionEffect, radio.receptionDistortion, radio.receptionStatic, radio.receptionFading, radio.weakSignalRange, settings.debug.logReception);
 
 			const SpatializationSettings& spatialization = settings.spatialization;
 			const SendLevels& sends = spatialization.sends;
@@ -357,6 +362,14 @@ namespace sea::config {
 
 		void ReadSettings(const char* iniPath, Settings& settings) {
 			LoadSources(iniPath, settings);
+
+			RadioSettings& radio = settings.radio;
+			radio.receptionEffect = ReadBool(iniPath, "Radio", "bReceptionEffect", radio.receptionEffect);
+			radio.receptionDistortion = std::clamp(ReadFloat(iniPath, "Radio", "fReceptionDistortion", radio.receptionDistortion), -48.0f, 12.0f);
+			radio.receptionStatic = std::clamp(ReadFloat(iniPath, "Radio", "fReceptionStatic", radio.receptionStatic), -48.0f, 12.0f);
+			radio.receptionFading = std::clamp(ReadFloat(iniPath, "Radio", "fReceptionFading", radio.receptionFading), 0.0f, 1.0f);
+			radio.weakSignalRange = std::clamp(ReadFloat(iniPath, "Radio", "fWeakSignalRange", radio.weakSignalRange), 0.0f, 1.0f);
+
 			LoadSpatialization(iniPath, settings);
 			LoadSpaceDiscovery(iniPath, settings);
 			LoadOcclusion(iniPath, settings);

@@ -69,6 +69,12 @@ add_library(SaintsAcoustics SHARED
 	source/occlusion/registry.cpp
 	source/occlusion/statistics.cpp
 
+	source/radio/drift.cpp
+	source/radio/placed_radios.cpp
+	source/radio/reception.cpp
+	source/radio/reception_effect.cpp
+	source/radio/song_stream.cpp
+
 	source/reverb/impact_tail.cpp
 	source/reverb/listener.cpp
 	source/reverb/reverb.cpp
