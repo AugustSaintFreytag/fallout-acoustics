@@ -2,6 +2,7 @@
 
 #include "config/settings.h"
 #include "debug/beeper.h"
+#include "effects/underwater.h"
 #include "engine/objects.h"
 #include "engine/scene.h"
 #include "occlusion/description.h"
@@ -119,7 +120,8 @@ namespace sea::occlusion {
 	void UpdateOcclusion() {
 		const config::OcclusionSettings& settings = config::Get().occlusion;
 
-		if (!settings.enabled) {
+		// If listener is under water, underwater muffling replaces occlusion, so no rays are cast.
+		if (!settings.enabled || effects::IsUnderwaterMufflingActive()) {
 			return;
 		}
 

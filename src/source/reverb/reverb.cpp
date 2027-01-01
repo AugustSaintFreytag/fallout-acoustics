@@ -5,6 +5,7 @@
 #include "audio/eax_property.h"
 #include "config/settings.h"
 #include "debug/eax_readback.h"
+#include "effects/underwater.h"
 #include "engine/addresses.h"
 #include "engine/environment.h"
 #include "engine/holotapes.h"
@@ -56,12 +57,18 @@ namespace sea::reverb {
 			return propertyId | eax::kDeferred;
 		}
 
-		// Returns the forced environment if set, or the listener environment. Returns 0 if unknown.
+		// Returns the forced environment if set, "Underwater" under water, or the listener environment.
+		// Returns 0 if unknown.
 		std::uint32_t ResolveEnvironment() {
 			const std::uint32_t forceEnvironment = config::Get().debug.forceEnvironment;
 
 			if (forceEnvironment) {
 				return forceEnvironment;
+			}
+
+			if (effects::IsUnderwaterMufflingActive()) {
+				static const std::uint32_t underwaterEnvironment = engine::EnvironmentTypeFromName("Underwater", 0);
+				return underwaterEnvironment;
 			}
 
 			return GetListenerEnvironment();
@@ -75,7 +82,15 @@ namespace sea::reverb {
 				return false;
 			}
 
-			const eax::ReverbProperties& preset = kPresets[environment - 1];
+			eax::ReverbProperties preset = kPresets[environment - 1];
+
+			// If under water, reverb loses as many highs as the echo allows. A lower reference frequency also removes the lows.
+			if (effects::IsUnderwaterMufflingActive()) {
+				constexpr float underwaterHFReference = 2000.0f;  // Hz
+
+				preset.roomHF = eax::kMinLevel;
+				preset.hfReference = underwaterHFReference;
+			}
 
 			if (preset == g_appliedPreset) {
 				return false;
@@ -96,7 +111,6 @@ namespace sea::reverb {
 			}
 
 			SEA_LOG("[Reverb] Slot 0 <- %s%s (Decay %.2fs, Room %ld mB)", engine::EnvironmentTypeName(environment), forcedSuffix, preset.decayTime, preset.room);
-
 			return true;
 		}
 
@@ -176,7 +190,6 @@ namespace sea::reverb {
 			// as OpenAL Soft only applies source occlusion to the direct path while slot 0 is active.
 			if (route.sendLevel <= config::kSendOff && !keepSlot && !tailSendLevel) {
 				eax::SetProperty(propertySet, eax::kSource, eax::kSource_ActiveFXSlotID, &slots, sizeof(slots), "active slots (none)");
-
 				return;
 			}
 
@@ -196,13 +209,11 @@ namespace sea::reverb {
 
 			if (!tailSendLevel) {
 				eax::SetProperty(propertySet, eax::kSource, eax::kSource_SendParameters, &send, sizeof(send), "send level");
-
 				return;
 			}
 
 			const eax::SourceSendProperties sends[2] = {
-				send,
-				{eax::kFXSlot2, eax::DecibelsToMillibels(*tailSendLevel), 0},
+				send, {eax::kFXSlot2, eax::DecibelsToMillibels(*tailSendLevel), 0},
 			};
 
 			eax::SetProperty(propertySet, eax::kSource, eax::kSource_SendParameters, sends, sizeof(sends), "send levels (tail)");
@@ -225,7 +236,6 @@ namespace sea::reverb {
 			g_appliedVolume = volume;  // Muted until ApplySlot sets configured level.
 
 			SEA_LOG("[Reverb] EAX is available (FX slot 0 reverb).");
-
 			return true;
 		}
 
@@ -252,6 +262,19 @@ namespace sea::reverb {
 	// Thread: Any
 	bool IsBypassed() {
 		return g_bypass.load(std::memory_order_relaxed);
+	}
+
+	// Applies current environment to FX slots through the property set of a given sound.
+	//
+	// Thread: Audio
+	void RefreshEnvironment(IKsPropertySet* propertySet) {
+		if (!config::Get().spatialization.enabled || g_eaxState != EaxState::Available) {
+			return;
+		}
+
+		if (ApplySlot(propertySet)) {
+			debug::ReadBackSlot(propertySet);
+		}
 	}
 
 	// Applies reverb to the given sound. Returns the label of the route.
@@ -281,15 +304,14 @@ namespace sea::reverb {
 
 		if (g_eaxState == EaxState::Unknown && !ProbeEax(propertySet)) {
 			propertySet->Release();
-
 			return "no-eax";
 		}
 
 		const bool environmentChanged = ApplySlot(propertySet);
-
 		const std::uint32_t soundFlags = Field<std::uint32_t>(gameSound, engine::kSound_TypeFlags);
 		const Route route = ClassifyRoute(soundFlags, engine::IsHolotapeSound(gameSound));
 		const bool keepSlot = config::Get().occlusion.enabled && occlusion::HasPosition(gameSound);
+
 		ApplySourceLevel(propertySet, gameSound, soundFlags);
 		ApplySource(propertySet, route, keepSlot, GetTailSendLevel(gameSound));
 

@@ -17,4 +17,6 @@ namespace sea::radio {
 
 	void ApplyReceptionToRadioSound(void* gameSound);
 
+	void ResetDistortionEffect(IKsPropertySet* propertySet);
+
 }
