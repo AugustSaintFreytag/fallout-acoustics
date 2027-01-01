@@ -1,11 +1,10 @@
 #pragma once
-// Engine addresses and object layouts for FalloutNV.exe 1.4.0.525.
-// Each value has a tag showing its source:
+// Engine addresses and object layouts for FalloutNV.exe 1.4.0.525 (retail).
 //   JIP   = reference/JIP-LN-NVSE
 //   JG    = reference/JohnnyGuitarNVSE
 //   ST    = reference/Stewie Tweaks 10.00 Source
 //   xNVSE = reference/xNVSE
-//   EXE   = verified in the disassembly of re/bin/FalloutNV_1.4.0.525_unpacked.exe
+//   EXE   = disassembly
 
 #include <cstdint>
 
@@ -23,6 +22,18 @@ namespace sea::engine {
 
 	// Signal reads of Pip-Boy radio, `UInt8 __thiscall(void* stationData)`. (EXE: 0x833C20, called by 0x8331C0)
 	constexpr std::uintptr_t kRadio_GetSignalCalls[] = {0x8331FD, 0x833343, 0x8333F1, 0x83344B};
+
+	// `call FalloutRadio::UpdateStation` for each station, `void __cdecl(void* station)`. (EXE: 0x834260, called by 0x833D00)
+	constexpr std::uintptr_t kRadio_UpdateStationCall = 0x8341B4;
+
+	// Radio station state
+	constexpr std::uintptr_t kStation_Signal = 0x14;  // UInt8, [0, 100] (EXE: read at 0x834ACD)
+	constexpr std::uintptr_t kStation_Receivers = 0x1C;  // BSSimpleList<Receiver*>, first node inline (EXE: 0x834AE5)
+
+	// Receiver, a placed radio tuned to a station
+	constexpr std::uintptr_t kReceiver_BroadcastHandle = 0x04;  // BSSoundHandle, song or voice (EXE: 0x834CB9)
+	constexpr std::uintptr_t kReceiver_StaticHandle = 0x10;  // BSSoundHandle (EXE: 0x834D32)
+	constexpr std::uintptr_t kReceiver_IsActive = 0x1C;  // UInt8 (EXE: 0x834B12)
 
 	// InterfaceManager
 	constexpr std::uintptr_t kInterfaceManager_DebugSelection = 0xF0;  // TESObjectREFR*, console selection (xNVSE)
