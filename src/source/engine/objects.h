@@ -11,6 +11,7 @@ namespace sea::engine {
 	void* GetConsoleSelection();
 	void* GetParentCell(void* reference);
 	void* GetCellAcousticSpace(void* cell);
+	bool IsListenerUnderwater();
 
 	const char* GetEditorId(void* form);
 	void* GetFormByEditorId(const char* editorId);

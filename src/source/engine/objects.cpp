@@ -43,6 +43,13 @@ namespace sea::engine {
 		return Field<void*>(reference, kRefr_ParentCell);
 	}
 
+	// Checks if the active listener is underwater.
+	//
+	// Thread: Any
+	bool IsListenerUnderwater() {
+		return mem::Global<std::uint8_t>(kAudioManagerSingleton + kAudioManager_ListenerUnderwater) != 0;
+	}
+
 	// Returns the acoustic space of a cell (`ExtraCellAcousticSpace`) or null.
 	void* GetCellAcousticSpace(void* cell) {
 		if (!cell) {
